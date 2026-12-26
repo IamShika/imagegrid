@@ -72,8 +72,23 @@ export default {
     if (request.method === 'GET') {
       let m = path.match(/^\/g\/([a-z0-9]{6,16})$/);
       if (m) return sharePage(m[1], env, url);
+      m = path.match(/^\/out\/([a-z0-9]{6,16})$/);
+      if (m) return openOutside(m[1], env, url, request);
       m = path.match(/^\/img\/([a-z0-9]{6,16})$/);
       if (m) return shareImage(m[1], env, request, ctx);
+      // The download button is a plain link (?dl=1), so the phone's browser saves the file straight away
+      // (the Google Drive app does not get a chance to open it)
+      m = path.match(/^\/file\/([a-z0-9]{6,16})\/([A-Za-z0-9_-]{10,100})$/);
+      if (m && url.searchParams.get('dl') === '1') {
+        try {
+          return await downloadFile(m[1], m[2], env, {}, true);
+        } catch (e) {
+          const status = e instanceof HttpError ? e.status : 500;
+          const why = e instanceof HttpError ? e.reason : 'serverError';
+          return new Response('Download failed (' + why + '). Please go back and try again.',
+            { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+        }
+      }
     }
 
     if (!originOk) return fail(403, 'originNotAllowed', { 'Access-Control-Allow-Origin': origin });
@@ -107,7 +122,7 @@ async function listing(url, request, env, reply) {
     const rec = await getRecord(env, code, true);
     if (!rec) throw new HttpError(404, 'galleryNotFound');
     const files = await listFolder(env, rec.f);
-    return reply({ files, settings: publicSettings(rec), country }, 200, { 'Cache-Control': 'private, max-age=60' });
+    return reply({ files, settings: publicSettings(rec), country, out: true }, 200, { 'Cache-Control': 'private, max-age=60' });
   }
 
   // Old-style links (?folder=...). Closed unless you set LEGACY_OPEN to 1.
@@ -128,13 +143,14 @@ async function listing(url, request, env, reply) {
 //  Safety: only for galleries with download buttons ON, and only for files that are
 //  really inside that gallery's folder. The Google key never leaves this Worker.
 // ============================================================
-async function downloadFile(code, fileId, env, cors) {
+async function downloadFile(code, fileId, env, cors, asAttachment) {
   const rec = await getRecord(env, code, true);
   if (!rec) throw new HttpError(404, 'galleryNotFound');
   if (rec.dl === false) throw new HttpError(403, 'downloadsOff');
 
   const files = await listFolder(env, rec.f);                    // remembered for 5 minutes, so this is quick
-  if (!files.some((f) => f.id === fileId)) throw new HttpError(404, 'fileNotFound');
+  const file = files.find((f) => f.id === fileId);
+  if (!file) throw new HttpError(404, 'fileNotFound');
 
   let res;
   try {
@@ -158,6 +174,12 @@ async function downloadFile(code, fileId, env, cors) {
   if (len) headers.set('Content-Length', len);
   headers.set('Cache-Control', 'no-store');
   headers.set('Access-Control-Expose-Headers', 'Content-Length');
+  if (asAttachment) {
+    // "Save this file" (with its real name, Thai names too) instead of showing it in the browser
+    const name = String(file.name || 'photo').replace(/[\u0000-\u001f\u007f"\\/]/g, '_');
+    headers.set('Content-Disposition',
+      'attachment; filename="' + name.replace(/[^\x20-\x7e]/g, '_') + '"; filename*=UTF-8\'\'' + encodeURIComponent(name));
+  }
   return new Response(res.body, { status: 200, headers });
 }
 
@@ -408,6 +430,30 @@ function cleanSite(raw, allowList, openToAll) {
 //  LINE (and Facebook, Instagram, ...) read the tags below to draw the preview card:
 //  banner picture + title + small text. People are sent on to the real gallery at once.
 // ============================================================
+// "Open in browser" from inside Instagram, Facebook, TikTok...
+// Those apps only leave their own browser for a REDIRECT to a special address:
+//   Android:              intent://...          (opens the phone's normal browser)
+//   iPhone, iOS 17 or up: x-safari-https://...  (opens Safari)
+// It can only ever lead to the gallery's own website address, never to an address from the link.
+async function openOutside(code, env, url, request) {
+  const rec = await getRecord(env, code, true);
+  if (!rec) return new Response('Gallery not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+
+  let target = rec.u + '?id=' + code;
+  const p = url.searchParams.get('p') || '';                       // the customer's picks id
+  const k = url.searchParams.get('k') || '';                       // the picked photos themselves (8 letters each)
+  if (PICK_ID_RE.test(p)) target += '&p=' + p;
+  if (/^(?:[\w-]{8}){1,250}$/.test(k)) target += '&k=' + k;
+
+  const ua = request.headers.get('User-Agent') || '';
+  const ios = /iPhone|iPad|iPod/.test(ua) && ua.match(/OS (\d+)_/);
+  const bare = target.replace(/^https:\/\//, '');
+  let to = target;
+  if (/Android/i.test(ua)) to = 'intent://' + bare + '#Intent;scheme=https;end';
+  else if (ios && Number(ios[1]) >= 17) to = 'x-safari-https://' + bare;
+  return new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store' } });
+}
+
 async function sharePage(code, env, url) {
   const rec = await getRecord(env, code, true);
   if (!rec) {
