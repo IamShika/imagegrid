@@ -91,17 +91,30 @@ Right-click the customer's folder → **Share** → **General access: Anyone wit
 - Old long links and the maker's preview only show the Drive button.
 - If you turn **download buttons off** for a gallery, all download buttons disappear and the Worker refuses file requests for that gallery.
 
-## LINE's browser and keeping favorites
+## LINE, Instagram and Facebook's own browsers
 
-- **Photos can't be downloaded inside LINE's own browser.** Your links now end with `?openExternalBrowser=1`. This is a switch that LINE supports: when a customer taps the link in a LINE chat, LINE opens it in Chrome or Safari instead of its own browser. **Use the new links** (shown after Save & get link, or under My galleries → Copy link). Links you already sent still work, but open inside LINE.
-- If the page does end up inside LINE, Instagram or Facebook's browser, a yellow banner at the top says **Open in Chrome or Safari**, with a **Copy link** button. The page also tries once to ask LINE to open it outside (this part is a best effort, because LINE decides).
-- The download window also warns that downloads don't work in that browser.
-- **Favorites follow the customer to another browser** (for example LINE → Safari on the same phone). The website puts a random code in the address (`&p=...`). When the customer opens the same address in another browser (for example with **⋯ → Open in browser**), the favorites come with it. Send my picks also has **Copy link to keep my picks in another browser**.
-  - Favorites are saved in your Cloudflare KV (only photo ids, nothing personal) and forgotten after 90 days without a change. Up to 3,000 per customer.
-  - It needs the Worker to be updated (new `worker.js`) and the KV storage connected, like the gallery list.
-  - Each change of favorites is one KV write (after a short pause), and the free plan allows 1,000 writes a day. That is plenty for normal use.
-  - If a customer sends the address bar link to someone else, that person gets the same favorites. Tell customers to send your original link instead.
-  - Opening the same link in a second browser copies the favorites over. After that, each browser keeps its own list on that device and the server keeps the latest from whichever browser changed it.
+Photos can't be downloaded inside these apps, so the gallery helps the customer get out:
+
+| Where the link was opened | What happens |
+|---|---|
+| **LINE** | The page asks LINE to open Chrome/Safari (`?openExternalBrowser=1`) |
+| **Instagram, Android** | Instagram asks once by itself whether to open the browser. A yellow bar also has an **Open in browser** button. Both use a redirect to `intent://` |
+| **Instagram, iPhone with iOS 17 or newer** | The same, using a redirect to `x-safari-https://` (**Open in Safari**) |
+| **Instagram, iPhone below iOS 17** | No redirect is possible. The yellow bar has **Copy link** |
+| **Facebook, Messenger, TikTok** | The yellow bar with the same buttons, but no automatic question |
+
+- The redirect is made by your Worker at `/out/CODE`. It can only lead to your own website.
+- If the website files are newer than the Worker, the page only offers **Copy link**, so nothing breaks.
+
+**Favorites come along.** When the customer leaves the app, their picks travel inside the link itself (up to 250 photos), so nothing depends on what the app remembers. As a backup, the Worker also keeps each customer's list for 90 days (up to 3,000 photos). For more than 250 picks only that backup is used, and it can be up to a minute behind.
+
+- A link copied with **Copy link** contains the customer's picks. Anyone who opens it sees the same picks. Always send customers your own original link.
+
+## The customer guide
+
+- **First visit:** three short tips point at the real buttons (♡, Send my picks, Download). They can be skipped and don't come back on that device.
+- **The ? button** in the top bar opens the full guide at any time. It only shows what fits that customer: iPhone, Android or computer, inside an app or not, downloads on or off.
+- To change the words, edit the lines starting with `tip.` and `g.` in `lang.js`. `{heart}`, `{send}`, `{dl}` and `{help}` become small pictures of the buttons.
 
 ## Big galleries (thousands of photos)
 

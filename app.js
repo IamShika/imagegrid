@@ -31,7 +31,12 @@
   // Inside LINE / Instagram / Facebook / TikTok's own browser, photos cannot be downloaded
   const ua = navigator.userAgent || '';
   const inLine = /\bLine\//i.test(ua);
-  const inApp = inLine || /FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|Bytedance/i.test(ua);
+  const inInstagram = /Instagram/i.test(ua);
+  const inApp = inLine || inInstagram || /FBAN|FBAV|FB_IAB|TikTok|musical_ly|Bytedance/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+  const isIos = /iPhone|iPad|iPod/.test(ua);
+  const iosVersion = isIos ? Number((ua.match(/OS (\d+)_/) || [])[1]) || 0 : 0;
+  let canLeave = inLine;     // can a button open the normal browser? (Instagram & co: decided when the Worker answers)
 
   // ---------- Things we keep track of ----------
   let G = null;              // the gallery on screen: { code, folderId, title, by, P }
@@ -46,6 +51,7 @@
   let statusState = '';      // '' | 'loading' | 'nofavs'
   let previewDevice = null;  // in the maker's preview: 'desktop' or 'phone'
   let adminRefresh = () => {};
+  let tipStep = 0;           // which first-visit tip is showing (0 = none)
 
   // ============================================================
   //  Small helper functions
@@ -102,6 +108,7 @@
   // Show the top-bar buttons (favorites, download, send) only when a gallery is on screen
   function setActions(show) {
     $('actions').hidden = !show;
+    $('btnHelp').hidden = !show;
     $('topbar').classList.toggle('has-actions', show);
   }
 
@@ -219,24 +226,57 @@
     };
   }
 
-  // Banner for LINE / Instagram / Facebook browsers: "open in Chrome or Safari"
-  function setupInAppBanner() {
+  // ============================================================
+  //  GET OUT OF LINE / INSTAGRAM / FACEBOOK'S OWN BROWSER
+  //  LINE:                 "?openExternalBrowser=1" in the address.
+  //  Instagram and others: a redirect made by the Worker (/out/CODE) to intent:// or x-safari-https://.
+  //  iPhone below iOS 17:  no way out, so the customer copies the link.
+  // ============================================================
+  function outsideLink() {
+    if (inLine) { const u = new URL(linkWithPicks()); u.searchParams.set('openExternalBrowser', '1'); return u.toString(); }
+    const k = picksInLink();
+    return base() + '/out/' + G.code + '?p=' + pickId + (k ? '&k=' + k : '');
+  }
+
+  // Change which text an element shows, in a way that survives switching ENG | TH
+  function setText(el, key) { el.dataset.i18n = key; el.textContent = t(key); }
+
+  function setupInApp(workerCanRedirect) {
     if (!inApp || isPreview) return;
+    canLeave = inLine || !!(G.code && workerCanRedirect && (isAndroid || iosVersion >= 17));
+
+    document.querySelectorAll('.js-outside').forEach((a) => {
+      a.hidden = !canLeave;
+      setText(a, isIos && !inLine ? 'inapp.openSafari' : 'inapp.open');
+      a.addEventListener('click', () => { pushPicks(); a.href = outsideLink(); });   // set just before the tap goes through
+    });
+    document.querySelectorAll('.js-copylink').forEach((b) => {
+      b.classList.toggle('primary', !canLeave);
+      b.addEventListener('click', () => copyPicksLink(b, 'inapp.copy', 'inapp.copied'));
+    });
+    setText($('inAppHow'), canLeave ? 'inapp.with' : 'inapp.old');
     $('dlInApp').hidden = false;
-    let closed = false;
-    try { closed = sessionStorage.getItem('inapp-closed') === '1'; } catch (_) {}
+
+    let closed = false, asked = true;
+    try {
+      closed = sessionStorage.getItem('inapp-closed') === '1';
+      asked = sessionStorage.getItem('inapp-asked') === '1';
+      sessionStorage.setItem('inapp-asked', '1');
+    } catch (_) {}                                           // no storage: don't ask by itself, or it could ask forever
     $('inApp').hidden = closed;
     $('btnInAppClose').addEventListener('click', () => {
       $('inApp').hidden = true;
       try { sessionStorage.setItem('inapp-closed', '1'); } catch (_) {}
     });
-    $('btnInAppCopy').addEventListener('click', async () => {
-      await pushPicks();
-      const ok = await copyText(linkWithPicks());
-      const b = $('btnInAppCopy');
-      b.textContent = t(ok ? 'inapp.copied' : 'res.ctrlc');
-      setTimeout(() => (b.textContent = t('inapp.copy')), 2000);
-    });
+    // Instagram: ask once by itself. If the customer says no, the gallery is still here behind the question.
+    if (inInstagram && canLeave && !asked) setTimeout(() => { location.href = outsideLink(); }, 600);
+  }
+
+  async function copyPicksLink(button, label, done) {
+    pushPicks();                                             // don't wait: iPhones only allow copying right after the tap
+    const ok = await copyText(linkWithPicks());
+    button.textContent = t(ok ? done : 'res.ctrlc');
+    setTimeout(() => (button.textContent = t(label)), 2500);
   }
 
   async function initGallery() {
@@ -246,8 +286,9 @@
     if (!hasWorker()) { showMessage('err.setup'); return; }
 
     // Inside LINE: ask LINE to open this page in the phone's own browser (Chrome/Safari). Once only.
+    if (code) { loadFavs('favs:' + code); loadPickId(); }
     if (inLine && code && !params.has('openExternalBrowser')) {
-      location.replace(location.href + (location.search ? '&' : '?') + 'openExternalBrowser=1');
+      location.replace(outsideLink());                       // the favorites travel inside the address
       return;
     }
 
@@ -276,7 +317,8 @@
     try {
       applyView(view, data.files);
       initPicks();
-      setupInAppBanner();
+      setupInApp(data.out);
+      startTips();
     } catch (e) {
       // Never leave the customer on "Loading": say what went wrong
       showMessage('err.render', (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)));
@@ -304,10 +346,7 @@
     if (!items.length) return;
 
     const key = 'favs:' + (G.code || G.folderId || 'x');
-    if (key !== favKey) {
-      favKey = key;
-      try { favs = new Set(JSON.parse(localStorage.getItem(favKey) || '[]')); } catch (_) { favs = new Set(); }
-    }
+    if (key !== favKey) loadFavs(key);
 
     $('message').hidden = true; msgPrefix = null;
     $('gallery').hidden = false;
@@ -315,6 +354,7 @@
     renderStatus();
     setupBackground();
     $('btnDownloadAll').hidden = !(G.P.allowDl && cfg.SHOW_DOWNLOAD_ALL !== false && G.folderId);
+    $('btnDlHelp').hidden = isPreview;
     setActions(true);
     updateFavCount();
     if (files || !prev || prev.P.layout !== G.P.layout) renderGrid(); else applyLayout();
@@ -545,11 +585,17 @@
   // ============================================================
   //  FAVORITES
   // ============================================================
+  function loadFavs(key) {
+    favKey = key;
+    try { favs = new Set(JSON.parse(localStorage.getItem(favKey) || '[]')); } catch (_) { favs = new Set(); }
+  }
   function toggleFav(id) {
     if (favs.has(id)) favs.delete(id); else favs.add(id);
     try { localStorage.setItem(favKey, JSON.stringify([...favs])); } catch (_) {}
     updateFavCount();
+    syncAddress();
     schedulePush();
+    if (tipStep === 1 && favs.has(id)) showTip(2);           // first heart tapped: on to the next tip
   }
   function updateFavCount() { $('favCount').textContent = favs.size; }
 
@@ -558,9 +604,13 @@
   //  (e.g. LINE's browser -> Safari/Chrome on the same phone; browsers cannot share their storage)
   //  Each customer gets a random "picks id". It is kept in the page address (?p=...), so when the
   //  customer taps "Open in browser", the new browser gets the same id and asks the Worker for the favorites.
+  //  When leaving an app like Instagram, the picked photos ALSO travel inside the address (&k=...), because
+  //  the Worker's storage can be up to a minute behind and Instagram may close before the list is sent.
   // ============================================================
   const PICK_RE = /^[a-z0-9]{10,20}$/;
+  const TAIL = 8;             // the last 8 letters of a photo's id are enough to recognise it inside one gallery
   let pickId = null;          // this customer's picks id for this gallery
+  let pickIsNew = false;      // true when the address brought a picks id this browser didn't know
   let pushTimer = null;
   let lastPushed = '';        // what the server already has (so we only send changes)
 
@@ -571,11 +621,40 @@
     return Array.from(a, (b) => (b % 36).toString(36)).join('');
   }
 
-  // The page address without LINE's "open in browser" switch, but with the picks id
+  // All picked photos as one short text. Too many for an address (over 250)? Then only the Worker's list is used.
+  function picksInLink() {
+    return favs.size && favs.size <= 250 ? [...favs].map((id) => id.slice(-TAIL)).join('') : '';
+  }
+
+  // The page address with the favorites in it, and without LINE's "open in browser" switch
   function linkWithPicks() {
     const u = new URL(location.href);
     u.searchParams.delete('openExternalBrowser');
+    if (pickId) u.searchParams.set('p', pickId);
+    const k = picksInLink();
+    if (k) u.searchParams.set('k', k); else if (G) u.searchParams.delete('k');
     return u.toString();
+  }
+
+  // Keep the picks id in the address bar. Inside an app, keep the picks there too, for the app's own "open in browser" menu.
+  function syncAddress() {
+    if (!pickId || isPreview) return;
+    try {
+      const u = new URL(linkWithPicks());
+      if (!inApp) u.searchParams.delete('k');
+      if (params.has('openExternalBrowser')) u.searchParams.set('openExternalBrowser', '1');
+      history.replaceState(null, '', u.toString());
+    } catch (_) {}
+  }
+
+  function loadPickId() {
+    const fromUrl = PICK_RE.test(params.get('p') || '') ? params.get('p') : null;
+    let stored = null;
+    try { stored = localStorage.getItem('pick:' + code); } catch (_) {}
+    if (!PICK_RE.test(stored || '')) stored = null;
+    pickId = fromUrl || stored || newPickId();
+    pickIsNew = !!fromUrl && fromUrl !== stored;
+    try { localStorage.setItem('pick:' + code, pickId); } catch (_) {}
   }
 
   // Send the favorites to the Worker (only when they changed). Silent if it fails: the phone still has them.
@@ -600,26 +679,24 @@
 
   async function initPicks() {
     if (isPreview || !G || !G.code) return;
-    const fromUrl = PICK_RE.test(params.get('p') || '') ? params.get('p') : null;
-    let stored = null;
-    try { stored = localStorage.getItem('pick:' + G.code); } catch (_) {}
-    if (!PICK_RE.test(stored || '')) stored = null;
-    pickId = fromUrl || stored || newPickId();
-    try { localStorage.setItem('pick:' + G.code, pickId); } catch (_) {}
-    try {                                                   // keep the id in the address bar, so "open in browser" carries it
-      const u = new URL(location.href); u.searchParams.set('p', pickId);
-      history.replaceState(null, '', u.toString());
-    } catch (_) {}
-
-    if (fromUrl && fromUrl !== stored) {                    // we arrived from another browser: bring its favorites along
+    const before = favs.size;
+    const k = params.get('k') || '';
+    if (/^(?:[\w-]{8})+$/.test(k)) {                         // the picks came inside the address: use them right away
+      const tails = new Set(k.match(/.{8}/g));
+      items.forEach((f) => { if (tails.has(f.id.slice(-TAIL))) favs.add(f.id); });
+    } else if (params.has('p') && (pickIsNew || !favs.size)) {   // only the id came: ask the Worker for the list
+      syncAddress();
       try {
         const r = await callWorker(base() + '/picks?code=' + encodeURIComponent(G.code) + '&id=' + encodeURIComponent(pickId));
         const known = new Set(items.map((f) => f.id));
         (r.favs || []).forEach((id) => { if (known.has(id)) favs.add(id); });
-        try { localStorage.setItem(favKey, JSON.stringify([...favs])); } catch (_) {}
-        updateFavCount(); syncTileHearts();
-        if (showFavsOnly) renderGrid();
       } catch (_) {}
+    }
+    syncAddress();
+    if (favs.size !== before) {
+      try { localStorage.setItem(favKey, JSON.stringify([...favs])); } catch (_) {}
+      updateFavCount(); syncTileHearts();
+      if (showFavsOnly) renderGrid();
     }
     if (favs.size) schedulePush();                          // make sure the server has what this phone has
   }
@@ -1003,13 +1080,7 @@
     $('btnSendZip').hidden = !(zipAllowed() && names.length && names.length <= ZIP_MAX_FAV);
     $('btnKeepPicks').hidden = !(pickId && names.length);
   }
-  $('btnKeepPicks').addEventListener('click', async () => {
-    await pushPicks();
-    const ok = await copyText(linkWithPicks());
-    const b = $('btnKeepPicks');
-    b.textContent = t(ok ? 'send.keepDone' : 'res.ctrlc');
-    setTimeout(() => (b.textContent = t('send.keep')), 2500);
-  });
+  $('btnKeepPicks').addEventListener('click', () => copyPicksLink($('btnKeepPicks'), 'send.keep', 'send.keepDone'));
   $('btnSend').addEventListener('click', () => {
     fillSendModal();
     $('sendModal').hidden = false;
@@ -1128,6 +1199,7 @@
 
   // Keyboard: ← → to flip, Esc to close
   document.addEventListener('keydown', (e) => {
+    if (!$('guide').hidden) { if (e.key === 'Escape') closeGuide(); return; }
     if (!lbOpen) return;
     if (e.key === 'Escape') closeLightbox(false);
     else if (e.key === 'ArrowLeft') showAt(current - 1);
@@ -1145,6 +1217,9 @@
   });
 
   // When the language changes, redraw the texts the code made itself
+  // Inside LINE/Instagram the file would never arrive, so show how to get out instead
+  $('lbDownload').addEventListener('click', (e) => { if (inApp) { e.preventDefault(); openDownload(); } });
+
   function galleryRefresh() {
     renderMessage();
     if (!G) return;
@@ -1154,6 +1229,8 @@
     renderLbCounter();
     if (!$('sendModal').hidden) fillSendModal();
     if (!$('dlModal').hidden) renderDl();
+    if (!$('guide').hidden) renderGuide();
+    if (tipStep) showTip(tipStep);
   }
 
   // ============================================================
@@ -1545,6 +1622,116 @@
       if (saved) login(saved, true);                 // still signed in from earlier in this tab
     }
   }
+
+  // ============================================================
+  //  CUSTOMER GUIDE  (the ? button) and the 3 first-visit tips
+  //  Every text is in lang.js, under "g." and "tip.".
+  // ============================================================
+  const chip = (svg, cls) => '<span class="g-chip ' + (cls || '') + '">' + svg + '</span>';
+  const CHIPS = () => ({                                     // small copies of the real buttons, shown inside the sentences
+    heart: chip($('btnFavFilter').querySelector('svg').outerHTML),
+    dl: chip($('btnDownloadAll').querySelector('svg').outerHTML),
+    help: chip($('btnHelp').querySelector('svg').outerHTML),
+    send: chip(t('send'), 'blue'),
+  });
+
+  // Only what this customer can really use, for the device they are holding
+  function guideTopics() {
+    const dl = G.P.allowDl;
+    const phone = isIos || isAndroid;
+    const out = canLeave ? ['g.out.1', 'g.out.2', inLine ? 'g.out.3line' : 'g.out.3'] : ['g.out.old1', 'g.out.old2', 'g.out.old3'];
+    return [
+      inApp && { id: 'out', steps: out, action: canLeave ? 'outside' : 'copy' },
+      { id: 'pick', steps: ['g.pick.1', 'g.pick.2'] },
+      { id: 'send', steps: ['g.send.1', 'g.send.2', 'g.send.3'] },
+      dl && { id: 'one', steps: isIos ? ['g.one.1', 'g.one.2ios', 'g.one.3ios'] : ['g.one.1', 'g.one.2'] },
+      zipAllowed() && { id: 'zip', steps: ['g.zip.1', 'g.zip.2', 'g.zip.3'] },
+      !$('btnDownloadAll').hidden && {
+        id: 'all', note: phone ? 'g.all.phone' : '',
+        steps: [phone ? 'g.all.1phone' : '', 'g.all.1', 'g.all.2', 'g.all.3'].filter(Boolean),
+        after: isAndroid ? 'g.all.android' : '', action: phone ? 'copy' : '',
+      },
+      G.code && { id: 'move', steps: ['g.move.1', 'g.move.2', 'g.move.3'] },
+    ].filter(Boolean);
+  }
+
+  let guideOpenId = '';                                      // which question is unfolded
+  let guideBack = null;                                      // where the keyboard focus returns to
+  function renderGuide() {
+    const chips = CHIPS();
+    const box = $('guideList');
+    box.innerHTML = '';
+    guideTopics().forEach((g) => {
+      const d = document.createElement('details');
+      d.open = g.id === guideOpenId;
+      d.innerHTML = '<summary>' + t('g.' + g.id) + '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>'
+        + '<div class="g-body">' + (g.note ? '<p>' + t(g.note) + '</p>' : '')
+        + '<ol>' + g.steps.map((k) => '<li>' + t(k, chips) + '</li>').join('') + '</ol>'
+        + (g.after ? '<p>' + t(g.after, chips) + '</p>' : '') + '</div>';
+      d.addEventListener('toggle', () => {
+        if (!d.open || !d.isConnected) return;               // an old copy (after a language switch) must not fold the new one
+        guideOpenId = g.id;
+        box.querySelectorAll('details').forEach((o) => { if (o !== d) o.open = false; });
+      });
+      if (g.action) {
+        const b = document.createElement(g.action === 'outside' ? 'a' : 'button');
+        b.className = 'btn' + (g.id === 'out' ? ' primary' : '');
+        if (g.action === 'outside') {
+          b.textContent = t(isIos && !inLine ? 'inapp.openSafari' : 'inapp.open');
+          b.href = outsideLink();
+        } else {
+          b.type = 'button'; b.textContent = t('inapp.copy');
+          b.addEventListener('click', () => copyPicksLink(b, 'inapp.copy', 'inapp.copied'));
+        }
+        d.querySelector('.g-body').appendChild(b);
+      }
+      box.appendChild(d);
+    });
+  }
+  function openGuide(id) {
+    if (!G) return;
+    endTips();
+    guideOpenId = id || guideTopics()[0].id;
+    guideBack = document.activeElement;
+    renderGuide();
+    $('guide').hidden = false;
+    document.body.classList.add('noscroll');
+    $('btnGuideClose').focus();
+  }
+  function closeGuide() {
+    $('guide').hidden = true;
+    if (!lbOpen) document.body.classList.remove('noscroll');
+    if (guideBack && guideBack.focus) guideBack.focus();
+  }
+  $('btnHelp').addEventListener('click', () => openGuide());
+  $('btnDlHelp').addEventListener('click', () => { closeDownload(); openGuide('all'); });
+  $('btnGuideClose').addEventListener('click', closeGuide);
+  $('guide').addEventListener('click', (e) => { if (e.target.id === 'guide') closeGuide(); });
+
+  // ---------- First visit: three short tips that point at the real buttons ----------
+  function startTips() {
+    if (inApp || isPreview) return;                          // inside LINE/Instagram the "open in browser" message comes first
+    try { if (localStorage.getItem('tips-seen') === '1') return; } catch (_) { return; }
+    showTip(favs.size ? 2 : 1);
+  }
+  function showTip(n) {
+    tipStep = n;
+    document.body.dataset.tip = n;                           // style.css draws the ring around the right button
+    $('tipText').innerHTML = t(n === 3 && $('btnDownloadAll').hidden ? 'tip.3nodl' : 'tip.' + n, CHIPS());
+    $('tipCount').textContent = t('lb.counter', { i: n, n: 3 });
+    $('btnTipNext').textContent = t(n === 3 ? 'tip.done' : 'tip.next');
+    $('btnTipSkip').hidden = n === 3;
+    $('tips').hidden = false;
+  }
+  function endTips() {
+    if (!tipStep) return;
+    tipStep = 0;
+    delete document.body.dataset.tip;
+    $('tips').hidden = true;
+    try { localStorage.setItem('tips-seen', '1'); } catch (_) {}
+  }
+  $('btnTipNext').addEventListener('click', () => { if (tipStep === 3) endTips(); else showTip(tipStep + 1); });
+  $('btnTipSkip').addEventListener('click', endTips);
 
   // ============================================================
   //  START

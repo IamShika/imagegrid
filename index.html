@@ -12,15 +12,18 @@
   <div id="bgLayer" class="bg-layer" hidden><div id="bgImg" class="bg-img"></div></div>
 
   <!-- Shown only inside LINE / Instagram / Facebook's own browser, where photos cannot be downloaded -->
-  <div id="inApp" class="inapp" role="alert" hidden>
+  <div id="inApp" class="inapp" role="region" data-i18n-aria="inapp.title" hidden>
     <div class="inapp-text">
-      <strong data-i18n="inapp.title">Open in Chrome or Safari to download photos</strong>
-      <span data-i18n="inapp.steps">Tap the ⋯ menu (bottom right), then choose "Open in browser".</span>
+      <strong data-i18n="inapp.title">Open in your browser to download photos</strong>
+      <span id="inAppHow" data-i18n="inapp.with">Your favorites come with you.</span>
     </div>
     <div class="inapp-btns">
-      <button id="btnInAppCopy" class="btn small" type="button" data-i18n="inapp.copy">Copy link</button>
-      <button id="btnInAppClose" class="inapp-x" type="button" aria-label="Close" data-i18n-aria="close">×</button>
+      <a class="btn small primary js-outside" data-i18n="inapp.open">Open in browser</a>
+      <button class="btn small js-copylink" type="button" data-i18n="inapp.copy">Copy link</button>
     </div>
+    <button id="btnInAppClose" class="inapp-x" type="button" aria-label="Close" data-i18n-aria="close">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
   </div>
 
   <!-- Top bar -->
@@ -38,6 +41,9 @@
         </button>
         <button id="btnSend" class="pill primary" type="button" data-i18n="send">Send my picks</button>
       </div>
+      <button id="btnHelp" class="pill help" type="button" data-i18n-aria="g.title" data-i18n-title="g.title" aria-label="How to use this gallery" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.6 8.6a3.5 3.5 0 1 1 5.3 3c-1.2.75-1.9 1.4-1.9 2.9M12 18.6v.01" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <div class="lang" id="langSwitch" role="group" data-i18n-aria="lang.aria" aria-label="Language">
         <button type="button" data-lang="en">ENG</button><span class="sep" aria-hidden="true">|</span><button type="button" data-lang="th">TH</button>
       </div>
@@ -253,7 +259,13 @@
   <div id="dlModal" class="modal" hidden>
     <div class="modal-box">
       <h2 data-i18n="dl.zipTitle">Download photos</h2>
-      <p class="dl-warn" id="dlInApp" hidden data-i18n="inapp.dl">Downloads do not work inside this app. Open the page in Chrome or Safari first.</p>
+      <div class="dl-warn" id="dlInApp" hidden>
+        <span data-i18n="inapp.dl">Downloads do not work inside this app. Open the page in your browser first.</span>
+        <div class="row">
+          <a class="btn small primary js-outside" data-i18n="inapp.open">Open in browser</a>
+          <button class="btn small js-copylink" type="button" data-i18n="inapp.copy">Copy link</button>
+        </div>
+      </div>
 
       <!-- Main way: Google Drive packs everything for the customer -->
       <div class="dl-drive-card" id="dlDriveCard">
@@ -284,7 +296,31 @@
 
       <div class="row">
         <button id="btnCloseDl" class="btn ghost" type="button" data-i18n="close">Close</button>
+        <button id="btnDlHelp" class="btn ghost" type="button" data-i18n="g.howall">How do I download everything?</button>
       </div>
+    </div>
+  </div>
+
+  <!-- CUSTOMER GUIDE (the ? button). The questions are filled in by app.js -->
+  <div id="guide" class="modal guide" role="dialog" aria-modal="true" aria-labelledby="guideTitle" hidden>
+    <div class="modal-box">
+      <div class="guide-head">
+        <h2 id="guideTitle" data-i18n="g.title">How to use this gallery</h2>
+        <button id="btnGuideClose" class="icon-btn" type="button" aria-label="Close" data-i18n-aria="close">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div id="guideList" class="guide-list"></div>
+    </div>
+  </div>
+
+  <!-- FIRST VISIT: three short tips. The page stays usable behind them -->
+  <div id="tips" class="tips" role="region" aria-live="polite" data-i18n-aria="g.title" hidden>
+    <p id="tipText"></p>
+    <div class="tips-row">
+      <span id="tipCount" class="muted"></span>
+      <button id="btnTipSkip" class="btn small ghost" type="button" data-i18n="tip.skip">Skip</button>
+      <button id="btnTipNext" class="btn small primary" type="button">Next</button>
     </div>
   </div>
 
