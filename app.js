@@ -161,7 +161,7 @@
     const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, 45000);
     let body;
     try {
-      body = await callWorker(base() + '/?id=' + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined);
+      body = await callWorker(base() + '/list?id=' + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : undefined);
     } catch (e) {
       if (ctrl && ctrl.signal.aborted) { const err = new Error('Timeout'); err.reason = 'timeout'; throw err; }
       throw e;
@@ -173,7 +173,7 @@
     return body;
   }
   async function fetchLegacy(folder) {
-    const body = await callWorker(base() + '/?folder=' + encodeURIComponent(folder));
+    const body = await callWorker(base() + '/list?folder=' + encodeURIComponent(folder));
     if (!Array.isArray(body.files)) throw notWorker();
     return body;
   }

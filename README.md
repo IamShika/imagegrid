@@ -55,7 +55,7 @@ Everything is free: Google Drive API, Cloudflare Workers (100,000 requests a day
    - **Text** named `ALLOWED_ORIGINS` = `https://YOURNAME.github.io` (no `/` at the end, no repo name)
 6. Copy your Worker address (`https://gallery-proxy.YOURNAME.workers.dev`).
 7. Quick test: open `https://gallery-proxy.YOURNAME.workers.dev/out/test1234`. `Gallery not found` means the newest Worker is live. `badFolderId` means an old version is still running.
-   Then open `https://gallery-proxy.YOURNAME.workers.dev/?id=test1234`. You should see `{"error":{"status":404,"reason":"galleryNotFound"}}`. That means the Worker is alive and the storage is connected.
+   Then open `https://gallery-proxy.YOURNAME.workers.dev/list?id=test1234`. You should see `{"error":{"status":404,"reason":"galleryNotFound"}}`. That means the Worker answers the website.
 
 The names in Cloudflare's menus change from time to time, so they may look a little different. The steps are the same.
 
