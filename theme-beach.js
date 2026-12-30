@@ -228,15 +228,16 @@
 
   // ---------- the ground: sand, wet sand, sea and foam in one ----------
   const LAND_VS = `
-    attribute vec2 a; uniform mat4 vp; varying vec3 P;` + LIGHT + GROUND + `
+    attribute vec2 a; uniform mat4 vp; varying vec3 P; varying vec2 slope;` + LIGHT + GROUND + `      // slope = how steep the ground is. It changes slowly, so once per point is enough
     void main(){
       float r = a.y < .001 ? 0. : .05*pow(12000., a.y);                    // small steps near the camera, large ones far away
       vec2 p = eye.xz + r*vec2(cos(a.x),sin(a.x));
-      float s = inland(p), c; P = vec3(p.x, max(bed(p,s), sea(p,s,c)), p.y);
+      float s = inland(p), c, b = bed(p,s); P = vec3(p.x, max(b, sea(p,s,c)), p.y); vec2 e = vec2(.12,0.);
+      slope = vec2(bed(p+e.xy,inland(p+e.xy))-b, bed(p+e.yx,inland(p+e.yx))-b)/.12;
       gl_Position = vp*vec4(P,1.);
     }`;
   const LAND_FS = LIGHT + GROUND + SHADE + `
-    uniform sampler2D sandMap, waves, words; uniform vec4 ball, nut, jetA, jetB, wordsAt; uniform float hasWords; varying vec3 P;
+    uniform sampler2D sandMap, waves, words; uniform vec4 ball, nut, jetA, jetB, wordsAt; uniform float hasWords; varying vec3 P; varying vec2 slope;
     // white lines between bubbles, large and small
     float lace(vec2 p){
       p += (vec2(texture2D(nz,p*.09).r,texture2D(nz,p*.09+.5).r)-.5)*.50;
@@ -259,7 +260,8 @@
     }
     void main(){
       vec2 p = P.xz; vec3 V = eye-P; float far = length(V); V /= far;
-      float s = inland(p), crest, b = bed(p,s), level = sea(p,s,crest);
+      float s = inland(p), crest = 0., b = bed(p,s), level = -9.;
+      if (s < 9.) level = sea(p,s,crest);                                  // further up the beach there is never any water
       float rag = texture2D(nz,p*.055).r-.5, rag2 = texture2D(nz,p*.31).r-.5;
       level += (rag*.055+rag2*.016)*smoothstep(-5.,-.5,s);
       float d = level-b;
@@ -270,8 +272,7 @@
       float wetLine = smoothstep(-.445, -.490, b+rag*.05 - shore.w);
       vec2 lean = (t1.rg-.5)*mix(2.9,.5,wetLine) + (t2.rg-.5)*(1.5*near)*mix(1.,.35,wetLine);
       lean.y *= -1.;
-      vec2 e = vec2(.12,0.);
-      vec2 hill = vec2(bed(p+e.xy,inland(p+e.xy))-b, bed(p+e.yx,inland(p+e.yx))-b)/.12;
+      vec2 hill = slope;
       float dark = 1.;
       if (hasWords > .5) {                                                 // the gallery's name, written with a finger
         vec2 w = vec2(wordsAt.y-p.y, p.x-wordsAt.x)/wordsAt.zw+.5;         // (seen from scene 1, "up" on the screen is minus x)
@@ -309,12 +310,15 @@
       sand += SUNC*spark*spark*.55*sh;
 
       // ----- wet sand: darker, and it mirrors the sky
+      vec3 c = sand;
+      if (wetLine > .001) {
       vec3 wetAlbedo = albedo*vec3(.50,.47,.45);
       vec3 Nw = normalize(vec3(N.x*.22,1.,N.z*.22));
       float fr = .03+.97*pow(1.-max(dot(Nw,V),0.),5.);
       vec3 mirror = sky(normalize(reflect(-V,Nw)*vec3(1.,1.,1.)+vec3(0.,.02,0.)));
       vec3 wet = wetAlbedo*(light+amb) + mirror*fr*.85 + SUNC*shine(Nw,V,sun,.24)*.035*sh;
-      vec3 c = mix(sand, wet, wetLine);
+      c = mix(sand, wet, wetLine);
+      }
 
       // ----- the sea
       if (d > -.02) {
@@ -363,8 +367,7 @@
       }
       c *= 1.-.22*smoothstep(-.030,-.002,d)*(1.-smoothstep(-.002,.004,d));
       // far away everything melts into the light at the horizon
-      vec3 dir = normalize(vec3(-V.x,.015,-V.z));
-      c = mix(c, sky(dir), 1.-exp(-max(far-14.,0.)*.0052));
+      if (far > 14.) c = mix(c, sky(normalize(vec3(-V.x,.015,-V.z))), 1.-exp(-(far-14.)*.0052));
       gl_FragColor = vec4(film(c),1.);
     }`;
 
@@ -396,12 +399,13 @@
         // cotton clouds that stand above the sea, and thin high ones
         vec2 q = vec2(atan(d.x,-d.z)*.36, d.y*.62) + vec2(time*.0011,0.);
         float band = smoothstep(.015,.09,d.y)*(1.-smoothstep(.20,.62,d.y));
-        float need = mix(.74,.545,band), m = puff(q), thick = smoothstep(need, need+.15, m);
+        float s = max(dot(d,sun),0.), need = mix(.74,.545,band), m = puff(q), thick = smoothstep(need, need+.15, m);
+        if (thick > 0.) {
         vec2 to = normalize(vec2(atan(sun.x,-sun.z)-atan(d.x,-d.z), (sun.y-d.y)*1.4))*.022;
         float lit = clamp(.62+(m-puff(q+to))*4.2, 0., 1.);
-        float s = max(dot(d,sun),0.);
         vec3 cloud = mix(vec3(.58,.70,.84), vec3(1.42,1.36,1.27), lit) + vec3(1.,.82,.55)*pow(s,10.)*.45*(1.-thick*.4);
         c = mix(c, cloud, thick*.93*smoothstep(.0,.05,d.y));
+        }
         vec2 h = d.xz/(d.y+.22)*.085+time*.0007;
         float thin = smoothstep(.50,.86, texture2D(nz,h*vec2(1.,2.6)).r*.6+texture2D(nz,h*vec2(3.1,7.)).r*.4)*smoothstep(.12,.5,d.y);
         c = mix(c, vec3(1.15,1.16,1.16), thin*.34);
@@ -1128,6 +1132,7 @@
   }
   function tick(now) {
     let raw = Math.max(0, now - last) / 1000;
+    if (now - last < 11) return;                                        // some screens ask for 120 pictures a second. 60 look the same and keep the phone cool
     if (raw > 3) raw = 0;                                               // the page was asleep in another tab
     last = now;
     if (!ready) return;                                                 // textures are still on their way
@@ -1140,7 +1145,7 @@
       // struggling? Fewer pixels, then no rays. Far too slow even then: go straight to the photos
       lag = raw > .2 ? lag + 1 : 0;
       if (lag > 1) { scale = Math.max(.45, scale * .62); beach.rays = false; }
-      else if (raw > .036 && raw <= .2 && introTime > .3) scale = Math.max(.7, scale * .94);
+      else if (raw > .040 && raw <= .2 && introTime > .3) scale = Math.max(Math.min(1, scale), scale * .94);      // never so few that you can see them
       stuck = raw > .4 && scale <= .46 ? stuck + 1 : 0;
       if (stuck > 3) { endIntro(); return; }
       document.body.classList.toggle('th-open', introTime > CUT[1]);              // the film bars open for scene 3
@@ -1155,12 +1160,12 @@
       // Standing still, 30 pictures a second are enough for waves and leaves. That keeps the phone cool
       const moved = drawnAt !== place; drawnAt = place;
       rest = moved || bounce !== null ? 0 : rest + 1;
-      if (rest % (lazy ? 5 : 2) && (lazy || raw < .024)) return;
+      if (rest % (lazy ? 3 : 2) && (lazy || raw < .024)) return;
       if (calm) clock = START + 9;
       // --- is this phone keeping up? If not, draw less
-      frames++; if (raw > .030) slowOnes++;
+      frames++; if (raw > .040) slowOnes++;                             // 33 ms is normal: phones that save power draw 30 pictures a second
       if (frames >= 60) {
-        if (slowOnes > 36) { if (scale > .5) scale = Math.max(.5, scale * .8); else if (beach.rays) beach.rays = false; else lazy = true; }
+        if (slowOnes > 36) { if (scale > 1.2) scale = Math.max(1.2, scale * .85); else if (!lazy) lazy = true; else if (beach.rays) beach.rays = false; else scale = Math.max(.9, scale * .9); }
         frames = slowOnes = 0;
       }
     }
@@ -1194,7 +1199,7 @@
     document.body.classList.remove('th-lock');
     enter();
     if (beach && beach.words) { gl.deleteTexture(beach.words); beach.words = null; }
-    scale = Math.min(scale, Math.min(window.devicePixelRatio || 1, small ? 1.15 : 1.25));      // the page moves for minutes: save the battery
+    scale = Math.min(window.devicePixelRatio || 1, 1.5); if (beach) beach.rays = true;      // a slow moment in the film must not make the page blurry
     frames = slowOnes = 0;
     if (finish) { finish(); finish = null; }
   }

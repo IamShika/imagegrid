@@ -200,28 +200,32 @@
     }`;
 
   // ---------- the air: storm at night, pearl mist in the morning, and still water ----------
-  const AIR_FS = LIGHT + WAVES + `
-    uniform float wide, dawn, horizon, ring, blast; uniform vec2 spot; varying vec2 v, v1;
+  const AIR_FS = LIGHT + `
+    uniform vec4 drops[8]; uniform float wide, dawn, horizon, ring, blast; uniform vec2 spot; varying vec2 v, v1;
     float fog(vec2 p){ return texture2D(nz,p).r*.60+texture2D(nz,p*2.3+.3).r*.27+texture2D(nz,p*5.1).r*.13; }
     vec3 air(vec2 uv){
       vec2 p=vec2((uv.x-.5)*wide,uv.y);
-      vec2 w=vec2(fog(p*.13+time*.0035),fog(p*.13+vec2(.4,-time*.0045)))-.5;
+      vec2 w=vec2(texture2D(nz,p*.13+time*.0035).r,texture2D(nz,p*.13+vec2(.4,-time*.0045)).r)-.5;
       float n=fog(p*vec2(.15,.24)+w*.55+vec2(time*.0025,0.)), n2=fog(p*.36-w*mix(.30,.8,dawn)+mix(.62,.3,dawn));     // little twist at night, so the clouds never look like faces
-      float up=uv.y-horizon;
-      vec3 night=mix(vec3(.145,.105,.285),vec3(.022,.016,.070),smoothstep(-.02,.50,up));
+      float up=uv.y-horizon; vec3 night=vec3(0.), day=vec3(0.);
+      if (dawn<1.) {                                                                       // only paint the sky that is needed right now
+      night=mix(vec3(.145,.105,.285),vec3(.022,.016,.070),smoothstep(-.02,.50,up));
       night=mix(night,vec3(.26,.19,.44),smoothstep(.42,.80,n)*.62*smoothstep(.6,.05,up)); night*=.45+1.05*smoothstep(.2,.8,n2);
       night+=vec3(.62,.50,.95)*exp(-abs(up)*15.)*.30;                                       // a thin line of light far away: hope
-      vec3 day=mix(vec3(.885,.850,.965), pearl(.80+n*.40+uv.y*.30-uv.x*.16+.06*sin(time*.05)), .36);
+      }
+      if (dawn>0.) {
+      day=mix(vec3(.885,.850,.965), pearl(.80+n*.40+uv.y*.30-uv.x*.16+.06*sin(time*.05)), .36);
       day=mix(day,vec3(.99,.975,1.),smoothstep(.40,.86,n2)*.55); day*=.94+.06*n;
       vec2 s=p-vec2(.16*wide,1.10); float r=length(s), an=atan(s.x,-s.y);
-      float ray=fog(vec2(an*.42+time*.0035,.2))*.6+fog(vec2(an*1.25-time*.005,.7))*.4;
+      float ray=texture2D(nz,vec2(an*.42+time*.0035,.2)).r*.6+texture2D(nz,vec2(an*1.25-time*.005,.7)).r*.4;
       day+=vec3(1.,.95,.99)*(exp(-r*2.1)*.22+smoothstep(.47,.72,ray)*exp(-r*1.05)*.15);
       day*=mix(vec3(.94,.91,1.),vec3(1.),smoothstep(-.1,.8,uv.y));
+      }
       return mix(night,day,dawn);
     }
     void main(){
       vec3 c; vec2 q=(v-spot)*vec2(wide,1.);
-      if (v.y>horizon) c=air(dawn>.5 ? v+waves(v,wide)*vec2(1./wide,1.)*.030 : v);
+      if (v.y>horizon) c=air(v);
       else {                                                                               // still water: the sky upside down. The lens is a hand above it, so every ring looks very flat
         float dep=1./(horizon-v.y+.015), dep0=1./(horizon-spot.y+.015), fine=dep*dep*fwidth(v.y)*1.9, soft=1./(1.+fine*fine);
         vec2 at=vec2((v.x-.5)*wide*dep,dep)*.133, at0=vec2((spot.x-.5)*wide*dep0,dep0)*.133; float d=length(at-at0);
@@ -252,8 +256,8 @@
     }`;
   const SHOW_FS = `
     uniform sampler2D tex, nz; uniform float hush, time; uniform vec2 px; varying vec2 v;
-    void main(){ vec3 c=texture2D(tex,v).rgb*2.*hush; vec4 g=texture2D(nz,v*px/512.+fract(time)*.37);
-      c+=(g.g-.5)*.020; c+=smoothstep(.985,1.,texture2D(nz,v*px/700.).b)*smoothstep(.72,1.,c.r)*.05;      // fine grain and a little glitter, like good paper
+    void main(){ vec3 c=texture2D(tex,v).rgb*2.*hush; vec4 g=texture2D(nz,v*px/512.);
+      c+=(g.g-.5)*.020; c+=smoothstep(.985,1.,g.b)*smoothstep(.72,1.,c.r)*.05;      // fine grain and a little glitter, like good paper
       gl_FragColor=vec4(c,1.); }`;
 
   // ---------- feathers ----------
@@ -262,33 +266,41 @@
     mat3 ry(float t){ float c=cos(t),s=sin(t); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }
     mat3 rz(float t){ float c=cos(t),s=sin(t); return mat3(c,s,0., -s,c,0., 0.,0.,1.); }
     // a flat grid becomes a bent feather. o = place, n = which way the surface looks
-    void plume(vec2 a, float len, float wid, float bend, float sweep, out vec3 o, out vec3 n){
-      float u=a.x, w=a.y; float k=u-.35;
-      o=vec3((u-.5)*len, w*wid+sweep*u*u*len, bend*k*k*len-.35*w*w*wid);
-      vec3 T=normalize(vec3(1.,2.*sweep*u,2.*bend*k)), B=normalize(vec3(0.,1.,-.7*w)); n=normalize(cross(T,B));
+    // twist = the tip turns further than the foot. flut = a small wave that runs from the foot to the tip: how strong, and where it is now
+    void plume(vec2 a, float len, float wid, float bend, float sweep, float twist, vec2 flut, out vec3 o, out vec3 n){
+      float u=a.x, w=a.y, k=u-.35, c=cos(twist*(u-.15)), s=sin(twist*(u-.15)), h=u*6.-flut.y;
+      float y=w*wid, z=-.35*w*w*wid;
+      o=vec3((u-.5)*len, y*c-z*s+sweep*u*u*len, y*s+z*c+(bend*k*k+flut.x*u*u*sin(h))*len);
+      vec3 T=normalize(vec3(1.,2.*sweep*u,2.*bend*k+flut.x*(2.*u*sin(h)+6.*u*u*cos(h)))), B=normalize(vec3(0.,c+.7*w*s,s-.7*w*c)); n=normalize(cross(T,B));
     }`;
-  const PLUME_VS = PLUME + 'attribute vec2 a; uniform mat4 vp, m; uniform float bend, sweep; varying vec2 uv; varying vec3 P, n; varying float fade; void main(){ vec3 o; plume(a,1.,.17,bend,sweep,o,n); vec4 q=m*vec4(o,1.); P=q.xyz; n=normalize(mat3(m[0].xyz,m[1].xyz,m[2].xyz)*n); uv=vec2(a.x,a.y*.5+.5); fade=1.; gl_Position=vp*q; }';
+  const PLUME_VS = PLUME + 'attribute vec2 a; uniform mat4 vp, m; uniform float bend, sweep, twist; uniform vec2 flut; varying vec2 uv; varying vec3 P, n; varying float fade; void main(){ vec3 o; plume(a,1.,.17,bend,sweep,twist,flut,o,n); vec4 q=m*vec4(o,1.); P=q.xyz; n=normalize(mat3(m[0].xyz,m[1].xyz,m[2].xyz)*n); uv=vec2(a.x,a.y*.5+.5); fade=1.; gl_Position=vp*q; }';
   // Many feathers in one go. Each one knows only its four lucky numbers (b) and the time
   const FLOCK_VS = PLUME + `
     attribute vec2 a; attribute vec4 b; uniform mat4 vp; uniform float time, age, storm, move; uniform vec2 room; uniform vec3 from; varying vec2 uv; varying vec3 P, n; varying float fade;
+    // A real feather never falls straight. It swings from side to side like a hammock: fast through the middle, almost still at the ends,
+    // where it even rises a little. "swing" is where it is in that movement, "late" how much it already falls instead of flying
+    float swing(float t){ return b.y*40.+t*mix(1.9,3.1,b.x)+.5*sin(t*.9+b.w*20.); }
+    vec3 way(float t){                                                                      // the burst: thrown up, slowed down by the air, then it starts to swing
+      float k=1.-exp(-t*2.3), az=b.y*6.28318, sp=mix(.35,1.,b.z), late=smoothstep(.45,1.9,t), f=swing(t), wide=mix(.45,1.0,b.w), d=max(t-.7,0.);
+      vec3 dir=vec3(cos(az)*(.55+2.3*sp), 4.2+4.6*b.w, sin(az)*1.6+5.2*sp);
+      return from+dir*k*1.95+vec3(sin(f)*wide*late+sin(t*1.9+az)*.40*k, .42*wide*sin(f)*sin(f)*late-mix(.8,1.5,b.z)*(d-(1.-exp(-d*1.3))/1.3), .3*k*cos(t*1.6+az*2.));
+    }
     void main(){
-      vec3 o, at; mat3 r; float len=mix(.62,1.35,b.z*b.z), bend=.35+.4*sin(time*1.7+b.x*40.)*.5; fade=1.;
-      if (storm>.5) {                                                                       // the burst: up, outwards, and past your eyes
-        float t=age-b.x*b.x*1.0+.05, k=1.-exp(-max(t,0.)*2.1), az=b.y*6.28318, sp=mix(.35,1.,b.z);
-        vec3 dir=vec3(cos(az)*(.55+2.3*sp), 4.2+4.6*b.w, sin(az)*1.6+5.2*sp);
-        at=from+dir*k*1.95+vec3(sin(time*1.3+az)*.35*k, -.55*max(t-1.6,0.)*max(t-1.6,0.), 0.);
-        at.x+=sin(t*2.2+az)*.5*k;
-        float spin=exp(-max(t,0.)*1.1);
-        r=rz(atan(dir.y,dir.x)*spin+(b.w-.5)*2.*(1.-spin)+sin(time*1.4+az)*.5*(1.-spin))*ry((1.-spin)*sin(time*1.1+b.x*30.)*.7)*rx(b.y*20.+t*mix(1.5,4.,b.x));
-        len*=1.2*(1.+.7*spin); bend=.5*(1.-spin)+.1;
+      vec3 o, at; mat3 r; float len=mix(.62,1.35,b.z*b.z), bend, twist; vec2 flut; fade=1.;
+      if (storm>.5) {                                                                       // up, outwards, and past your eyes
+        float t=max(age-b.x*b.x*.9+.05,0.), late=smoothstep(.35,1.7,t), f=swing(t); at=way(t);
+        vec3 v=at-way(max(t-.06,0.))+vec3(0.,.0001,0.);                                     // it points where it flies ...
+        r=rz(mix(atan(v.y,v.x),(b.w-.5)*1.6+.62*sin(f-.45),late))*ry(late*.55*sin(f*.5+b.x*9.))*rx(b.y*20.+mix(1.6,3.6,b.x)*(1.-exp(-t*.9))*1.6+late*.45*cos(f-.3));      // ... and rolls slower and slower
+        len*=1.2*(1.+.7*exp(-t*1.1)); bend=mix(.42,-.30-.18*cos(f*2.),late); twist=mix(.5*(b.w-.5),.55*sin(f*.5+b.z*20.),late); flut=vec2(.012+.045*exp(-t*1.6),t*15.+b.x*40.);
         fade=smoothstep(0.,.10,t)*smoothstep(-1.1,-2.4,at.z)*(1.-smoothstep(2.7,4.2,age));
       } else {                                                                              // calm: they rock from side to side and sink
-        float z=mix(-15.,-7.5,b.z), h=room.y*-z, w=room.x*-z, sw=sin(time*mix(.55,.95,b.w)+b.y*30.);
+        float z=mix(-15.,-7.5,b.z), h=room.y*-z, w=room.x*-z, f=b.y*30.+time*mix(.95,1.45,b.w)+.6*sin(time*.41+b.x*17.), wide=mix(.45,1.05,b.w);
         float y=mod(b.x*2.*(h+1.)-time*mix(.16,.34,b.z)-move*h*mix(.35,.8,b.z), 2.*(h+1.))-h-1.;
-        at=vec3((b.y*2.-1.)*w*1.05+sw*.55, y+.12*abs(sw), z);
-        r=rz(.5*sw+(b.w-.5)*2.4)*ry(.45*cos(time*.7+b.y*30.))*rx(.6+.5*sw+b.x*6.);
+        at=vec3((b.y*2.-1.)*w*1.05+sin(f)*wide+.5*sin(time*.19+b.x*9.), y+.40*wide*sin(f)*sin(f), z);
+        r=rz((b.w-.5)*1.5+.62*sin(f-.45))*ry(.5*sin(f*.5+b.x*9.))*rx(.75+b.x*6.+.45*cos(f-.3));
+        bend=-.26-.16*cos(f*2.); twist=.5*sin(f*.5+b.z*20.); flut=vec2(.010,time*5.+b.x*40.);
       }
-      plume(a,len,len*.17,bend,.10*(b.w-.5),o,n); P=at+r*o; n=r*n; uv=vec2(a.x,a.y*.5+.5); gl_Position=vp*vec4(P,1.);
+      plume(a,len,len*.17,bend,.10*(b.w-.5),twist,flut,o,n); P=at+r*o; n=r*n; uv=vec2(a.x,a.y*.5+.5); gl_Position=vp*vec4(P,1.);
     }`;
   const PLUME_FS = LIGHT + `
     uniform sampler2D plumeMap; uniform float alpha, seed; varying vec2 uv; varying vec3 P, n; varying float fade;
@@ -325,8 +337,8 @@
       return q;
     }
     void main(){
-      float az=a.z+a.w*.52+seed*2., ly=a.w; vec3 q=petal(a.x,a.y,az,ly), q1=petal(min(a.x+.02,1.),a.y,az,ly), q0=petal(max(a.x-.02,0.),a.y,az,ly), w1=petal(a.x,a.y+.05,az,ly), w0=petal(a.x,a.y-.05,az,ly);
-      n=normalize(mat3(m[0].xyz,m[1].xyz,m[2].xyz)*cross(w1-w0,q1-q0)); vec4 w=m*vec4(q,1.); P=w.xyz; uv=a.xy; layer=ly; deep=length(q.xz);
+      float az=a.z+a.w*.52+seed*2., ly=a.w, du=a.x<.04?.03:-.03; vec3 q=petal(a.x,a.y,az,ly), q1=petal(a.x+du,a.y,az,ly), w1=petal(a.x,a.y+.05,az,ly);
+      n=normalize(mat3(m[0].xyz,m[1].xyz,m[2].xyz)*cross(w1-q,(q1-q)*sign(du))); vec4 w=m*vec4(q,1.); P=w.xyz; uv=a.xy; layer=ly; deep=length(q.xz);
       gl_Position=vp*w;
     }`;
   const FLOWER_FS = LIGHT + `
@@ -370,7 +382,7 @@
       vec3 c=mix(vec3(1.),film,.62); c=mix(c*vec3(.86,.78,.99),c*1.05,clamp(.28+.52*fold+.35*max(dot(N,SUN),0.),0.,1.)); c*=.975+.025*thread;
       float gleam=pow(max(0.,sin(uv.x*15.-time*1.1+uv.y*1.6+form.w*8.)),14.)*(.35+.65*fold);
       c+=gleam*.24; float edge=smoothstep(.90,.99,abs(uv.y)); c=mix(c,vec3(1.),edge*.75);
-      if (stem>.5) { c=mix(vec3(.93,.90,1.),film,.55)*(.74+.30*(1.-abs(uv.y))); gleam=0.; }
+      if (stem>.5) { c=mix(vec3(.80,.73,.97),film,.45)*(.90+.14*(1.-abs(uv.y))); gleam=0.; }
       c*=mix(vec3(.14,.11,.24),vec3(1.),lit);
       gl_FragColor=out4(c, gleam*.42+edge*.08*lit, mix(.93,1.,stem));
     }`;
@@ -391,18 +403,26 @@
       c+=dotted+low*.5; gl_FragColor=out4(c, dotted*.9+low*.3, a*k.z);
     }`;
 
+  // ---------- an open bouquet, painted once as a picture. It bends like something alive: the tips follow a little later than the foot ----------
+  const CARD_VS = `
+    attribute vec2 a; uniform mat4 vp; uniform vec4 box; uniform vec3 foot; uniform float time, seed, sway; varying vec2 v;
+    void main(){ v=a; vec2 q=mix(box.xy,box.zw,a); float r=length(q)*foot.z;
+      q+=vec2(-q.y,q.x)*sway*smoothstep(.2,2.6,r)*(.021*sin(time*.85+seed*9.-r*.6)+.009*sin(time*1.9+seed*5.-r*1.1));
+      gl_Position=vp*vec4(foot.xy+q,-10.,1.); }`;
+  const CARD_FS = 'uniform sampler2D tex; varying vec2 v; void main(){ gl_FragColor=texture2D(tex,v); }';
+
   // ---------- tiny stars ----------
   const STAR_VS = 'attribute vec2 a; attribute vec4 b; uniform float time, wide, move; uniform vec3 lens; varying vec2 q; varying float k; void main(){ float tw=sin(time*mix(1.2,3.2,b.z)+b.x*40.); k=pow(max(tw,0.),3.)*mix(.4,1.,b.w); vec2 at=vec2(b.x*2.-1.+.02*sin(time*.3+b.y*9.), mod(b.y*2.4+time*.012+move*mix(.3,.9,b.z),2.4)-1.2); float r=mix(.010,.046,b.w*b.w)*(.6+.4*k); q=a; gl_Position=vec4(at*lens.x+lens.yz+a*vec2(r/wide,r),0.,1.); }';
   const STAR_FS = LIGHT + 'varying vec2 q; varying float k; void main(){ vec2 p=abs(q); float r=length(q), s=max(0.,1.-r)*(.016/(p.x*p.y*5.+.016))*max(0.,1.-max(p.x,p.y))+.55*exp(-r*r*50.); float a=clamp(s*k,0.,1.)*max(lit,.25); gl_FragColor=vec4(vec3(1.,.97,1.)*a,glow>.5?a:a*.85); }';
 
   // ---------- blur, and the last layer of light ----------
-  const BLUR_FS = 'uniform sampler2D tex; uniform vec2 size; varying vec2 v; void main(){ vec3 c=texture2D(tex,v).rgb*.196; c+=(texture2D(tex,v+size*1.41).rgb+texture2D(tex,v-size*1.41).rgb)*.297*.9+(texture2D(tex,v+size*3.29).rgb+texture2D(tex,v-size*3.29).rgb)*.094+(texture2D(tex,v+size*5.2).rgb+texture2D(tex,v-size*5.2).rgb)*.04; gl_FragColor=vec4(c,1.); }';
-  const LENS_FS = WAVES + `
+  const BLUR_FS = WAVES + 'uniform sampler2D tex; uniform vec2 size; uniform float wide, wet; varying vec2 v, v1; void main(){ vec3 c=texture2D(tex,v1).rgb*.196; c+=(texture2D(tex,v1+size*1.41).rgb+texture2D(tex,v1-size*1.41).rgb)*.297*.9+(texture2D(tex,v1+size*3.29).rgb+texture2D(tex,v1-size*3.29).rgb)*.094+(texture2D(tex,v1+size*5.2).rgb+texture2D(tex,v1-size*5.2).rgb)*.04; gl_FragColor=vec4(c,wet>.5?.5+.5*clamp(dot(waves(v,wide),vec2(-.32,.947)),-1.,1.):1.); }';
+  const LENS_FS = `
     uniform sampler2D tex; uniform float much, flash, wide, wet; varying vec2 v, v1;
-    void main(){ vec3 c=texture2D(tex,v1).rgb*much; vec2 q=(v1-.5)*vec2(min(wide,1.2),1.);
+    void main(){ vec4 t=texture2D(tex,v1); vec3 c=t.rgb*much; vec2 q=(v1-.5)*vec2(min(wide,1.2),1.);
       float edge=smoothstep(.45,1.05,length(q)); c+=vec3(1.,.90,.99)*edge*.10*much;           // light creeps in from the corners
       float l=0., k=0.;
-      if (wet>.5) { float s=dot(waves(v,wide),vec2(-.32,.947)); l=clamp(s,0.,1.)*.85; k=clamp(-s,0.,1.)*.42; }      // one side of a wave shines, the other is in the shade
+      if (wet>.5) { float s=t.a*2.-1.-.0039; l=clamp(s,0.,1.)*.85; k=clamp(-s,0.,1.)*.42; }      // one side of a wave shines, the other is in the shade
       gl_FragColor=vec4(c+vec3(1.,.985,1.)*(flash+l)+vec3(.47,.34,.80)*k, clamp(flash+l+k,0.,1.)); }`;
 
   // ============================================================
@@ -416,25 +436,28 @@
         air: program(gl, ['a'], ZOOM_VS, AIR_FS), show: program(gl, ['a'], FULL_VS, SHOW_FS),
         plume: program(gl, ['a'], PLUME_VS, PLUME_FS), flock: program(gl, ['a', 'b'], FLOCK_VS, PLUME_FS),
         flower: program(gl, ['a'], FLOWER_VS, FLOWER_FS), ribbon: program(gl, ['a'], RIBBON_VS, RIBBON_FS),
-        star: program(gl, ['a', 'b'], STAR_VS, STAR_FS), bead: program(gl, ['a', 'at', 'form'], BEAD_VS, BEAD_FS), blur: program(gl, ['a'], FULL_VS, BLUR_FS), lens: program(gl, ['a'], ZOOM_VS, LENS_FS),
+        star: program(gl, ['a', 'b'], STAR_VS, STAR_FS), bead: program(gl, ['a', 'at', 'form'], BEAD_VS, BEAD_FS), blur: program(gl, ['a'], ZOOM_VS, BLUR_FS), lens: program(gl, ['a'], ZOOM_VS, LENS_FS),
+        card: program(gl, ['a'], CARD_VS, CARD_FS), copy: program(gl, ['a'], FULL_VS, CARD_FS),
       };
       this.full = mesh(gl, [2], [0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]);
-      this.plume = grid(gl, [2], 24, 6, (x, y) => [x, y * 2 - 1]);
+      this.plume = grid(gl, [2], 32, 6, (x, y) => [x, y * 2 - 1]);
       this.strip = grid(gl, [2], small ? 60 : 90, 4, (x, y) => [x, y * 2 - 1]);
       // petals: [along, across, direction, ring]
-      const pts = [], idx = [], NU = small ? 9 : 12, NV = small ? 6 : 8;
+      const flower = (NU, NV) => { const pts = [], idx = [];
       [[6, 0], [6, 1], [5, 2], [9, 3]].forEach(([n, ring]) => { for (let i = 0; i < n; i++) {
         const nv = ring === 3 ? 1 : NV, base = pts.length / 4;
         for (let y = 0; y <= nv; y++) for (let x = 0; x <= NU; x++) pts.push(1 - Math.pow(1 - x / NU, 1.7), Math.sin((y / nv * 2 - 1) * Math.PI / 2), i / n * Math.PI * 2, ring);     // more points near the edge, so it is round
         for (let y = 0; y < nv; y++) for (let x = 0; x < NU; x++) { const a = base + y * (NU + 1) + x, b = a + 1, c = a + NU + 1; idx.push(a, b, c, c, b, c + 1); }
       } });
-      this.petals = mesh(gl, [4], pts, idx);
+      return mesh(gl, [4], pts, idx); };
+      this.petals = flower(small ? 9 : 12, small ? 6 : 8); this.petalsFar = flower(5, 3);      // the second one only for the glow, which is blurred anyway
+      this.sheet = grid(gl, [2], 14, 14, (x, y) => [x, y]); this.cards = {};
       const many = (n, cut, seed) => {                                   // n feathers in one mesh, far ones first
         const all = Array.from({ length: n }, (_, i) => [fixed(i, seed), fixed(i, seed + 1), fixed(i, seed + 2), fixed(i, seed + 3)]).sort((a, b) => a[2] - b[2]), p = [];
         all.forEach((b) => { for (let i = 0; i < cut; i++) { const u = i / cut, w = (i + 1) / cut; [[u, -1], [w, -1], [u, 1], [u, 1], [w, -1], [w, 1]].forEach((a) => p.push(...a, ...b)); } });
         return mesh(gl, [2, 4], p);
       };
-      this.storm = many(small ? 110 : 190, 5, 21); this.calm = many(small ? 11 : 20, 6, 31);
+      this.storm = many(small ? 110 : 190, 7, 21); this.calm = many(small ? 11 : 20, 9, 31);
       const st = []; for (let i = 0; i < (small ? 46 : 90); i++) [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].forEach((a) => st.push(...a, fixed(i, 41), fixed(i, 42), fixed(i, 43), fixed(i, 44)));
       this.stars = mesh(gl, [2, 4], st);
       this.wet = mesh(gl, [2, 3, 4], new Array(9).fill(0));              // the water drops: filled again for every picture
@@ -445,12 +468,12 @@
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       this.bloom = true;
     }
-    size(w, h, sharp) {
-      if (this.w === w && this.h === h && this.sharp === sharp) return;
-      this.w = w; this.h = h; this.sharp = sharp;
-      ['mist', 'one', 'two'].forEach((k) => { if (this[k]) { this.gl.deleteTexture(this[k].t); this.gl.deleteFramebuffer(this[k].f); } });
-      const cut = sharp ? 2 : 4;
-      this.mist = target(this.gl, Math.max(32, Math.round(w / cut)), Math.max(32, Math.round(h / cut)));
+    size(w, h) {
+      if (this.w === w && this.h === h) return;
+      this.w = w; this.h = h;
+      ['lake', 'haze', 'one', 'two'].forEach((k) => { if (this[k]) { this.gl.deleteTexture(this[k].t); this.gl.deleteFramebuffer(this[k].f); } });
+      const part = (cut) => target(this.gl, Math.max(32, Math.round(w / cut)), Math.max(32, Math.round(h / cut)));
+      this.lake = part(2); this.haze = part(3);                          // the lake has fine rings, the morning mist is soft everywhere
       this.one = target(this.gl, Math.max(32, w >> 2), Math.max(32, h >> 2)); this.two = target(this.gl, Math.max(32, w >> 2), Math.max(32, h >> 2));
     }
     use(name, s, glow) {
@@ -468,24 +491,29 @@
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const flat = () => { gl.depthMask(false); }, solid = () => { gl.depthMask(true); };
       flat();
-      if (s.calm) { q = this.use('flock', s, glow); q.n('storm', 0); q.n('alpha', .95); q.n('seed', .2); q.n('move', s.move); q.v2('room', [TALL * this.w / this.h, TALL]); draw(gl, this.calm); }
+      if (s.calm) { q = this.use('flock', s, glow); q.n('storm', 0); q.n('alpha', .95 * s.calm); q.n('seed', .2); q.n('move', s.move); q.v2('room', [TALL * this.w / this.h, TALL]); draw(gl, this.calm); }
       if (s.ribbons.length) {
         q = this.use('ribbon', s, glow); q.n('stem', 0);
         s.ribbons.forEach((r) => { if (r.grow < .005) return; r.p.forEach((c, i) => q.v3('p' + i, c)); q.v4('form', r.form); q.n('grow', r.grow); draw(gl, this.strip); });
       }
+      s.cards.forEach((c) => {
+        const p = this.cards[c.seed]; q = this.use('card', s, glow);
+        q.tex('tex', 2, (glow ? p.glow : p.pic).t); q.v4('box', p.box); q.v3('foot', [c.x, c.y, 1 / c.U]); q.n('seed', c.seed); q.n('sway', c.sway); draw(gl, this.sheet);
+      });
       if (s.plumes.length) {
         q = this.use('plume', s, glow);
-        s.plumes.forEach((f) => { q.m4('m', f.m); q.n('bend', f.bend); q.n('sweep', f.sweep); q.n('alpha', f.alpha === undefined ? 1 : f.alpha); q.n('seed', f.seed || 0); draw(gl, this.plume); });
+        s.plumes.forEach((f) => { q.m4('m', f.m); q.n('bend', f.bend); q.n('sweep', f.sweep); q.n('twist', f.twist || 0); q.v2('flut', f.flut || [0, 0]); q.n('alpha', f.alpha === undefined ? 1 : f.alpha); q.n('seed', f.seed || 0); draw(gl, this.plume); });
       }
       solid();
       if (s.stems.length) { q = this.use('ribbon', s, glow); q.n('stem', 1); s.stems.forEach((r) => { if (r.grow < .02) return; r.p.forEach((c, i) => q.v3('p' + i, c)); q.v4('form', r.form); q.n('grow', r.grow); draw(gl, this.strip); }); }
       if (s.flowers.length) {
         q = this.use('flower', s, glow);
-        s.flowers.forEach((f) => { if (f.size < .02) return; q.m4('m', f.m); q.n('bloom', f.bloom); q.n('seed', f.seed); draw(gl, this.petals); });
+        s.flowers.forEach((f) => { if (f.size < .02) return; q.m4('m', f.m); q.n('bloom', f.bloom); q.n('seed', f.seed); draw(gl, glow ? this.petalsFar : this.petals); });
       }
       flat();
       if (s.age >= 0 && s.age < 4.2) { q = this.use('flock', s, glow); q.n('storm', 1); q.n('age', s.age); q.v3('from', s.from); q.n('alpha', 1); q.n('seed', .6); draw(gl, this.storm); }
-      if (s.beads.length) { q = this.use('bead', s, glow); q.tex('tex', 2, this.mist.t); q.v2('px', glow ? [this.one.w, this.one.h] : [this.w, this.h]); draw(gl, this.wet); }
+      if (s.beads.length) { q = this.use('bead', s, glow); q.tex('tex', 2, this.mist.t); q.v2('px', s.px || (glow ? [this.one.w, this.one.h] : [this.w, this.h])); draw(gl, this.wet); }
+      if (s.px) return;                                                  // painting a bouquet: no stars on it
       q = this.use('star', s, glow); q.n('move', s.move); draw(gl, this.stars);
       solid();
     }
@@ -494,18 +522,21 @@
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 0);
       let q;
       const drops = new Float32Array(32); s.rings.slice(-8).forEach((r, i) => drops.set(r, i * 4));
-      if (s.beads.length) {                                              // every drop is one small square, turned towards you
-        const p = []; s.beads.forEach((b) => [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].forEach((a) => p.push(...a, ...b)));
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.wet.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); this.wet.n = p.length / 9;
-      }
+      this.pour(s.beads);
+      this.mist = s.dawn < 1 || s.horizon > -.5 ? this.lake : this.haze;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.mist.f); gl.viewport(0, 0, this.mist.w, this.mist.h);
       q = this.use('air', s); q.n('dawn', s.dawn); q.n('horizon', s.horizon); q.n('ring', s.ring); q.n('blast', s.age >= 0 ? s.age + .001 : 0); q.v2('spot', s.spot); if (q.u.drops) gl.uniform4fv(q.u.drops, drops); draw(gl, this.full);
       const bloom = this.bloom && s.bloom > .01;
       if (bloom) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.one.f); gl.viewport(0, 0, this.one.w, this.one.h); gl.clear(gl.COLOR_BUFFER_BIT);
         this.things(s, true); gl.disable(gl.BLEND);
-        [[this.two, this.one, 1, 0], [this.one, this.two, 0, 1], [this.two, this.one, 2.6, 0], [this.one, this.two, 0, 2.6]].forEach(([to, from, x, y]) => {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); q = this.use('blur', s); q.tex('tex', 2, from.t); q.v2('size', [x / to.w, y / to.h]); draw(gl, this.full);
+      }
+      const wet = s.dawn > .5 && s.rings.length > 0;
+      if (bloom || wet) {                                                // the last round also writes down the ripples, so the big picture only has to look them up
+        gl.viewport(0, 0, this.one.w, this.one.h);
+        [[this.two, this.one, 1, 0], [this.one, this.two, 0, 1], [this.two, this.one, 2.6, 0], [this.one, this.two, 0, 2.6]].forEach(([to, from, x, y], i) => {
+          if (!bloom && i < 3) return;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); q = this.use('blur', s); q.tex('tex', 2, from.t); q.v2('size', [x / to.w, y / to.h]); q.n('wet', wet && i === 3 ? 1 : 0); if (q.u.drops) gl.uniform4fv(q.u.drops, drops); draw(gl, this.full);
         });
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -513,12 +544,35 @@
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       this.things(s, false);
       gl.disable(gl.DEPTH_TEST);
-      const wet = s.dawn > .5 && s.rings.length > 0;
       if (bloom || wet || s.flash > .003) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        q = this.use('lens', s); q.tex('tex', 2, this.one.t); q.n('much', bloom ? s.bloom : 0); q.n('flash', s.flash); q.n('wet', wet ? 1 : 0); if (q.u.drops) gl.uniform4fv(q.u.drops, drops); draw(gl, this.full);
+        q = this.use('lens', s); q.tex('tex', 2, this.one.t); q.n('much', bloom ? s.bloom : 0); q.n('flash', s.flash); q.n('wet', wet ? 1 : 0); draw(gl, this.full);
       }
       gl.disable(gl.BLEND);
+    }
+    pour(beads) {                                                        // every drop is one small square, turned towards you
+      if (!beads.length) return;
+      const { gl } = this, p = []; beads.forEach((b) => [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].forEach((a) => p.push(...a, ...b)));
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.wet.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); this.wet.n = p.length / 9;
+    }
+    // Paints one open bouquet into a picture: twice as big first, then made smaller, so every edge is smooth.
+    // From then on 13 flowers, feathers and dew cost as little as one photo
+    bake(s, seed, box, px) {
+      const { gl } = this, old = this.cards[seed]; delete this.cards[seed];
+      if (old) [old.pic, old.glow].forEach((t) => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); });
+      const n = Math.min(px, gl.getParameter(gl.MAX_TEXTURE_SIZE) >> 1, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) >> 1), big = target(gl, n * 2, n * 2), pic = target(gl, n, n), glow = target(gl, n >> 2, n >> 2), deep = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, deep); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, n * 2, n * 2);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, big.f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, deep);
+      const fine = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (fine) {
+        this.mist = this.haze; this.pour(s.beads);
+        gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.viewport(0, 0, n * 2, n * 2); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); this.things({ ...s, px: [n * 2, n * 2] }, false); gl.disable(gl.DEPTH_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, glow.f); gl.viewport(0, 0, glow.w, glow.h); gl.clear(gl.COLOR_BUFFER_BIT); this.things({ ...s, px: [glow.w, glow.h] }, true); gl.disable(gl.BLEND);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, pic.f); gl.viewport(0, 0, n, n); this.use('copy', s).tex('tex', 2, big.t); draw(gl, this.full);
+        this.cards[seed] = { pic, glow, box };
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteTexture(big.t); gl.deleteFramebuffer(big.f); gl.deleteRenderbuffer(deep);
     }
   }
 
@@ -534,6 +588,23 @@
   const at = (n) => BURST + n * BEAT;                    // "on beat n after the burst"
   const pop = (a, len, t) => { const k = clamp((t - a) / len, 0, 1); return k <= 0 ? 0 : 1 + 1.9 * Math.pow(k - 1, 3) + .9 * Math.pow(k - 1, 2); };      // opens quickly, goes a little too far, settles
 
+  // How the one feather falls. It swings like a hammock, and its body always follows a little late, like something light in thick air:
+  // every angle hangs on a spring that pulls it to where it should be. Worked out once, 120 steps a second
+  const swingAt = (t) => { const left = TOUCH - t; return 2 * Math.PI - 4.1 * left - .35 * Math.sin(1.9 * left); };      // 2 pi = through the middle, right when it lands
+  const wideAt = (t) => mix(.20, 1, Math.pow(clamp((TOUCH - t) / TOUCH, 0, 1), 1.35));
+  const FALL = (() => {
+    const list = [], now = { tilt: 0, pitch: .5, yaw: 0, bend: -.5 }, speed = { tilt: 0, pitch: 0, yaw: 0, bend: 0 };
+    for (let i = -120; i < 120 * (BURST + .1); i++) {                     // one second of practice before the film starts
+      const t = i / 120, f = swingAt(t), a = wideAt(t), k = clamp(t / TOUCH, 0, 1), down = t >= TOUCH;
+      const goal = down ? { tilt: .03, pitch: 1.22, yaw: 0, bend: -.36 }
+        : { tilt: .66 * Math.sin(f) * (.35 + .65 * a), pitch: mix(.62, 1.16, k * k) - .42 * Math.cos(f) * a, yaw: .50 * Math.sin(f * .5 + .8) * a, bend: -.34 - .46 * Math.pow(Math.cos(f), 2) * (.3 + .7 * a) };
+      const pull = down ? { tilt: 8, pitch: 7, yaw: 6, bend: 13 } : { tilt: 9, pitch: 8, yaw: 6, bend: 12 }, calmDown = down ? .28 : .55;
+      Object.keys(now).forEach((n) => { speed[n] += (pull[n] * pull[n] * (goal[n] - now[n]) - 2 * calmDown * pull[n] * speed[n]) / 120; now[n] += speed[n] / 120; });
+      if (i >= 0) list.push({ ...now });
+    }
+    return (t) => { const x = clamp(t * 120, 0, list.length - 1.001), i = Math.floor(x), k = x - i, a = list[i], b = list[i + 1] || a, o = {}; Object.keys(a).forEach((n) => { o[n] = mix(a[n], b[n], k); }); return o; };
+  })();
+
   // Turns something that points up (y) so that it points along "axis"
   function aim(axis, roll) {
     const y = norm(axis), x = norm(cross(y, Math.abs(y[2]) > .95 ? [0, 1, 0] : [0, 0, 1])), z = cross(x, y);
@@ -543,16 +614,19 @@
   const BOUQUET = [[.42, .46, 1.12, 1, 0], [1.62, .16, .74, .96, .35], [.10, 1.70, .78, .98, .5], [1.42, 1.22, .52, .84, .9], [2.52, .50, .44, .34, 1.1], [.62, 2.52, .42, .30, 1.2], [2.16, 1.08, .30, .16, 1.4], [1.42, 2.02, .28, .12, 1.5]];
   const FAN = [[.18, 2.7, 0], [.55, 3.1, .3], [.93, 3.3, .15], [1.28, 2.9, .4], [1.52, 2.4, .1]];                                                    // feathers behind it: [direction, length, beat]
   function bouquet(s, x, y, fx, fy, U, start, t, seed) {
+    // Open now? Then show the painted picture (stage.bake). The live flowers come to rest first, so nobody sees the change
+    const open1 = t - start - 1.75, still = s.px ? 0 : 1 - smooth(-.1, .5, open1), card = stage.cards[seed];
     const z = -10, P = (a, b, c) => [x + fx * a * U, y + fy * b * U, z + (c || 0)];
     if (y > TALL * 10 + 4.4 * U || y < -TALL * 10 - 4.4 * U) return;                      // scrolled away
+    if (open1 > .5 && card && !s.px) { s.cards.push({ x, y, U, seed, sway: s.film ? smooth(.5, 2.4, open1) : 1 }); return; }
     FAN.forEach(([dir, len, b], i) => {
       const k = pop(start + b * BEAT, .9, t); if (k <= 0) return;
-      const sway = .035 * Math.sin(s.time * .9 + i * 1.7 + seed), a = Math.atan2(fy * Math.sin(dir + sway), fx * Math.cos(dir + sway)), L = len * U * k;
-      s.plumes.push({ m: chain(move(x + Math.cos(a) * L * .46, y + Math.sin(a) * L * .46, z - .9 - i * .05), turnZ(a), turnX(.35 + .25 * Math.sin(i * 2 + s.time * .5)), size3(L, L * 1.15, L)), bend: .22, sweep: .16 * (i % 2 ? -1 : 1), seed: i * .17 + seed });
+      const sway = still * .035 * Math.sin(s.time * .9 + i * 1.7 + seed), a = Math.atan2(fy * Math.sin(dir + sway), fx * Math.cos(dir + sway)), L = len * U * k;
+      s.plumes.push({ m: chain(move(x + Math.cos(a) * L * .46, y + Math.sin(a) * L * .46, z - .9 - i * .05), turnZ(a), turnX(.35 + .25 * Math.sin(i * 2 + s.time * .5 * still)), size3(L, L * 1.15, L)), bend: .22, sweep: .16 * (i % 2 ? -1 : 1), seed: i * .17 + seed });
     });
     BOUQUET.forEach(([a, b, size, open, beat], i) => {
       const k = pop(start + beat * BEAT, 1.0, t); if (k <= 0) return;
-      const breath = .025 * Math.sin(s.time * .8 + i * 1.3 + seed * 5), side = fixed(i, 61 + seed) - .5;
+      const breath = still * .025 * Math.sin(s.time * .8 + i * 1.3 + seed * 5), side = fixed(i, 61 + seed) - .5;
       const axis = [fx * (.30 + .16 * a) + side * .5, fy * (.30 + .14 * b), open < .5 ? .35 : 1.05];
       const foot = [x - fx * .8 * U, y - fy * .8 * U, z - .6], to = P(a, b, .25 * (size - .5));
       s.stems.push({ p: [foot, P(a * .25, b * .1, -.6), P(a * .72, b * .78, -.45), to], form: [.030 * U, .4, 1, i * .1], grow: clamp(k * 1.05, 0, 1) });
@@ -603,25 +677,44 @@
   // ============================================================
   //  PUTTING IT TOGETHER
   // ============================================================
-  let running = false, canvas = null, gl = null, stage = null, head = null, fall = null, line = null, plumeUrl = '';
+  let running = false, canvas = null, gl = null, stage = null, head = null, fall = null, line = null;
   let filmTime = -1, playing = false, finish = null, ready = false;
-  let last = 0, clock = 12, scale = 1, frames = 0, slowOnes = 0, stuck = 0, lag = 0, drawnAt = '', rest = 0, lazy = false, warm = 0;
+  let last = 0, clock = 12, scale = 1, frames = 0, slowOnes = 0, stuck = 0, lag = 0, drawnAt = '', rest = 0, lazy = false, warm = 0, settled = 0, place1 = '';
   let watcher = null, gridTop = 0;
   let lens = [1, 0, 0], pond = [], nextDrop = 0, touched = [];               // drops on the page, when the next one falls, taps on the dark lake
+
+  const eye = (lx, ly, near = .1, end = 60) => [1 / lx, 0, 0, 0, 0, 1 / ly, 0, 0, 0, 0, -(end + near) / (end - near), -1, 0, 0, -2 * end * near / (end - near), 0];
+  // Paints the four open bouquets (two at the top, two at the end of the page). Again only if the screen changes its size
+  function paintCards() {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight, key = cw + '|' + ch;
+    if (stage.painted === key) return;
+    stage.painted = key;
+    const wide = cw / ch, H = TALL * 10, W = H * wide, U = Math.min(W * .50, H * .34), px = clamp(Math.ceil(4.7 * U / (2 * H) * ch * sharpest()), 256, small ? 1024 : 1536);
+    stage.draw(moment(-1));                                              // the dew needs a sky to mirror
+    [[0, -W * 1.02, H * 1.01, 1, -1, U], [.4, W * 1.02, -H, -1, 1, U], [.7, -W * 1.02, -H * 1.02, 1, 1, U * 1.05], [.2, W * 1.02, -H * 1.02, -1, 1, U * .95]].forEach(([seed, x, y, fx, fy, u]) => {
+      const s = { time: 12, dawn: 1, lens: [1, 0, 0], move: 0, age: -1, px: [1, 1], ribbons: [], cards: [], stems: [], flowers: [], plumes: [], beads: [], rings: [] };
+      bouquet(s, x, y, fx, fy, u, 0, 99, seed);
+      const side = (f) => (f > 0 ? [-1.2 * u, 3.5 * u] : [-3.5 * u, 1.2 * u]), [x0, x1] = side(fx), [y0, y1] = side(fy);
+      const kx = 2 / ((x1 - x0) / W), ky = 2 / ((y1 - y0) / H);           // a camera that looks only at this bouquet
+      s.vp = times([kx, 0, 0, 0, 0, ky, 0, 0, 0, 0, 1, 0, -kx * (2 * x + x0 + x1) / 2 / W, -ky * (2 * y + y0 + y1) / 2 / H, 0, 1], eye(TALL * wide, TALL, 6, 16));      // looks only from 6 to 16 metres: more exact for thin threads
+      stage.bake(s, seed, [x0, y0, x1, y1], px);
+    });
+  }
+  const sharpest = () => Math.min(window.devicePixelRatio || 1, small ? 2 : 1.5);      // more than this no eye can see on moving things
 
   // Where everything is at this moment. t = seconds of the film, or -1 on the page
   function moment(t) {
     const wide = canvas.width / canvas.height, film = t >= 0, now = film ? t : 99, H = TALL * 10, W = H * wide, U = Math.min(W * .50, H * .34);
     const after = now - BURST, beat = film && after >= 0 && t < PHOTOS + 2 * BEAT ? Math.exp(-(after % BEAT) * 7) : 0;
     const settle = film ? smooth(PHOTOS - .1, PHOTOS + 1.3, t) : 1;
-    const zoom = 1 / (1 + .020 * beat), near = .1, end = 60, lx = TALL * wide * zoom, ly = TALL * zoom;
+    const zoom = 1 / (1 + .020 * beat), lx = TALL * wide * zoom, ly = TALL * zoom;
     const dx = Math.sin(clock * .31) * .06, dy = Math.sin(clock * .43) * .05;                   // nobody holds a camera perfectly still
     // The camera stays where it is, only the lens moves: wide at first, slowly zooming in on the feather, and wide open again on the burst
     const low = LOW, inn = smooth(-.5, BREATH + .5, now) / smooth(-.5, BREATH + .5, BURST), L = Math.min(W * .78, 1.75), far = Math.min(3.8, 2.3 * W / L);      // so close that the feather is a bit wider than a phone
     const Z = !film ? 1 : after < 0 ? Math.pow(far, inn) : 1 + (far - 1) * Math.exp(-after * 3.4) * (1 + after * 1.2), tight = Math.log(Z) / Math.log(far);
     const float = film && after < 0 ? .011 * Math.sin(t * 2.1) + .006 * Math.sin(t * 3.7 + 1) : 0;                 // it floats, so it goes up and down a little
     lens = [Z, 0, -(2 * mix(.5, low + .14 / far, clamp(tight, 0, 1)) - 1) * Z + float];
-    const vp = times([Z, 0, 0, 0, 0, Z, 0, 0, 0, 0, 1, 0, lens[1], lens[2], 0, 1], [1 / lx, 0, 0, 0, 0, 1 / ly, 0, 0, 0, 0, -(end + near) / (end - near), -1, 0, 0, -2 * end * near / (end - near), 0]), seen = times(vp, move(dx, dy, 0));
+    const seen = times(times([Z, 0, 0, 0, 0, Z, 0, 0, 0, 0, 1, 0, lens[1], lens[2], 0, 1], eye(lx, ly)), move(dx, dy, 0));
     const horizon = !film || after > 1.2 ? -.6 : after < 0 ? SHORE : mix(SHORE, -.6, 1 - Math.pow(1 - clamp(after / 1.2, 0, 1), 3));
     const spot = [.5, low - Math.max(0, SHORE - horizon) * .85], touchY = (low * 2 - 1) * H;
     const down = Math.max(0, scrollY) * 2 / innerHeight * .8;
@@ -629,8 +722,8 @@
       time: clock, vp: seen, lens, dawn: film ? smooth(BURST - .05, BURST + .16, t) : 1, horizon, spot, ring: film && t > TOUCH ? Math.min(t - TOUCH, 9) : 0,
       hush: !film ? 1 : t < BURST ? smooth(0, .7, t) * mix(1, .10, smooth(BREATH - .14, BREATH + .02, t)) : 1,
       age: film ? after : -1, from: [0, (spot[1] * 2 - 1) * H, -10], flash: film && after >= 0 ? .95 * Math.exp(-after * 6.5) : 0,
-      bloom: film && after < 0 ? 1.1 * (1 - smooth(BREATH - .14, BREATH + .02, t)) : .62 + .34 * beat, calm: after > 1.6, move: down * .5,
-      ribbons: [], stems: [], flowers: [], plumes: [], beads: [], rings: [],
+      bloom: film && after < 0 ? 1.1 * (1 - smooth(BREATH - .14, BREATH + .02, t)) : .62 + .34 * beat, calm: film ? smooth(1.4, 3, after) : 1, move: down * .5, film,
+      ribbons: [], cards: [], stems: [], flowers: [], plumes: [], beads: [], rings: [],
     };
     if (film && after < 0) {
       FIRST.forEach(([b, x, y]) => fallingDrop(s, [b * BEAT, x, y], t, W, H));
@@ -657,11 +750,13 @@
       }
     });
     if (film && after < 0) {                                           // the one feather in the dark, and its mirror image in the water
-      const k = clamp(t / TOUCH, 0, 1), ease = k * k * (1.6 - .6 * k), swing = Math.sin(k * 7.6 + .5) * (1 - k * k), y0 = mix(H * .72, touchY + .20, ease);
-      const x = swing * W * .38, y = y0 + (k >= 1 ? .03 * Math.sin((t - TOUCH) * 5) * Math.exp(-(t - TOUCH) * 2) : 0);
-      const m = chain(move(x, y, -10), turnZ(-.03 + Math.cos(k * 7.6 + .5) * .75 * (1 - k * k)), turnX(mix(.35, 1.22, ease) + .25 * swing), turnY(.35 * swing), size3(L, L * 1.15, L));
-      const f = { bend: mix(.75, .42, k), sweep: .13, seed: .1 + k * .35 };
-      s.plumes.push({ ...f, m: chain(move(0, 2 * touchY, 0), size3(1, -1, 1), m), alpha: .30 * smooth(.25, .9, k) }, { ...f, m });
+      const k = clamp(t / TOUCH, 0, 1), f = swingAt(Math.min(t, TOUCH)), late = Math.max(0, t - TOUCH), wide1 = W * Math.min(.46, .30 + .1 / wide), drop = H * .74 - touchY - .20;
+      const slide = wide1 * .20 * 4.77 / 6;                              // it lands while still moving: the water lets it slide on and stop slowly
+      const x = wide1 * wideAt(t) * Math.sin(f) - slide * Math.exp(-late * 6);
+      const y = touchY + .20 + drop * (1 - 1.45 * k + .45 * k * k) + .40 * wide1 * wideAt(t) * Math.sin(f) * Math.sin(f) - drop * .55 / TOUCH / 10 * Math.exp(-late * 3.6) * Math.sin(late * 10);      // and it bobs up and down on the water
+      const g = FALL(t), m = chain(move(x, y, -10), turnZ(g.tilt), turnX(g.pitch), turnY(g.yaw), size3(L, L * 1.15, L));
+      const one = { bend: g.bend, twist: .55 * g.tilt, flut: [.016 * Math.exp(-late * 5), t * 9], sweep: .13, seed: .1 + k * .35 };
+      s.plumes.push({ ...one, m: chain(move(0, 2 * touchY, 0), size3(1, -1, 1), m), alpha: .30 * smooth(.25, .9, k) }, { ...one, m });
     }
     if (after > 0) {
       const top = H * (1 + down), line1 = 1 - (gridTop - scrollY * .8) * 2 / innerHeight, right = mix(-1, line1, settle);
@@ -684,7 +779,7 @@
   function measure() {
     const w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    stage.size(w, h, playing);
+    stage.size(w, h);
     gridTop = $('grid').getBoundingClientRect().top + scrollY || innerHeight * .6;
   }
   function frame(now) {
@@ -693,6 +788,7 @@
     try { tick(now); } catch (e) { giveUp(e); }                         // a drawing problem must never block the photos
   }
   function tick(now) {
+    if (now - last < 11) return;                                        // some screens ask for 120 pictures a second. 60 look the same and keep the phone cool
     let raw = Math.max(0, now - last) / 1000;
     if (raw > 3) raw = 0;                                               // the page was asleep in another tab
     last = now;
@@ -701,11 +797,23 @@
     clock += dt;
     if (playing) {
       if (filmTime >= 0) filmTime += raw;                               // real time, so every cut stays on the beat
-      else if (++warm > 2) filmTime = 0;                                // two hidden frames first: the graphics chip is warming up
-      // struggling? Fewer pixels, then no bloom. Far too slow even then: go straight to the photos
+      else {                                                            // hidden rehearsal first: every scene is drawn once, so nothing has to be prepared during the film
+        measure();
+        if (warm === 0) { canvas.style.opacity = '0'; paintCards(); }
+        const scene = [BURST + .5, at(2), at(3.4), TOUCH + .3][warm];
+        if (scene) stage.draw(moment(scene));
+        else {                                                          // then a stopwatch: how many pixels can this phone draw 60 times a second?
+          const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); wait();
+          const from = performance.now(); [BURST + .5, at(2)].forEach((t) => { stage.draw(moment(t)); wait(); });
+          const ms = (performance.now() - from) / 2;
+          if (ms > 13) scale = Math.max(Math.min(scale, 1.1), scale * Math.sqrt(13 / ms));
+          filmTime = 0; canvas.style.opacity = '';
+        }
+        warm++; last = performance.now(); if (filmTime < 0) return;
+      }
+      // still struggling? Fewer pixels, then no bloom. Far too slow even then: go straight to the photos
       lag = raw > .2 ? lag + 1 : 0;
       if (lag > 1) { scale = Math.max(.45, scale * .62); stage.bloom = false; }
-      else if (raw > .036 && raw <= .2 && filmTime > .3) scale = Math.max(.7, scale * .94);
       stuck = raw > .4 && scale <= .46 ? stuck + 1 : 0;
       if (stuck > 3) { endFilm(); return; }
       if (filmTime >= PHOTOS) enter();
@@ -718,10 +826,10 @@
       if (calm && drawnAt === place) return;                            // "reduce motion": one still picture
       const moved = drawnAt !== place; drawnAt = place;
       rest = moved ? 0 : rest + 1;                                      // standing still, 30 pictures a second are enough
-      if (rest % (lazy ? 5 : 2) && (lazy || raw < .024)) return;
-      frames++; if (raw > .030) slowOnes++;
+      if (lazy && rest % 2) return;
+      frames++; if (raw > .040) slowOnes++;                             // 33 ms is normal: phones that save power draw 30 pictures a second
       if (frames >= 60) {
-        if (slowOnes > 36) { if (scale > .5) scale = Math.max(.5, scale * .8); else if (stage.bloom) stage.bloom = false; else lazy = true; }
+        if (slowOnes > 36) { if (!lazy) lazy = true; else if (scale > 1.2) scale = Math.max(1.2, scale * .8); else if (stage.bloom) stage.bloom = false; else scale = Math.max(.8, scale * .8); }
         frames = slowOnes = 0;
       }
     }
@@ -730,6 +838,9 @@
       if (clock > nextDrop) { pond.push({ x: mix(.08, .92, Math.random()), y: mix(.12, .92, Math.random()), hit: clock + .5, force: .8 }); nextDrop = clock + mix(1.6, 3.8, Math.random()); }
     }
     measure();
+    if (!playing) settled = place1 === canvas.clientWidth + '|' + canvas.clientHeight ? settled + 1 : 0;
+    place1 = canvas.clientWidth + '|' + canvas.clientHeight;
+    if (!playing && (settled > 20 || !stage.painted)) paintCards();
     stage.draw(moment(playing ? Math.max(0, filmTime) : -1));
   }
 
@@ -753,10 +864,10 @@
   }
   function endFilm() {
     playing = false; filmTime = -1;
-    if (canvas) canvas.classList.remove('intro');
+    if (canvas) { canvas.classList.remove('intro'); canvas.style.opacity = ''; }
     document.body.classList.remove('th-lock');
     enter();
-    scale = Math.min(scale, Math.min(window.devicePixelRatio || 1, small ? 1.2 : 1.25));       // the page moves for minutes: save the battery
+    scale = sharpest(); if (stage) stage.bloom = true;                    // the page is much easier to draw than the film, so it is always sharp
     frames = slowOnes = 0;
     if (finish) { finish(); finish = null; }
   }
@@ -769,16 +880,33 @@
     endFilm();
   }
 
-  // Feathers in front of the photos. The browser moves them by itself, so they cost almost nothing
+  // The feather picture for the page, with its soft shadow already painted in. far = out of focus
+  function pagePlume(far) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 560; c.height = 176;
+    x.shadowColor = 'rgba(80, 50, 150, .42)'; x.shadowBlur = 12; x.shadowOffsetY = 9;
+    x.drawImage(featherPicture(512, 128, true), 24, 18);
+    if (!far) return c.toDataURL('image/png');
+    const tiny = document.createElement('canvas'); tiny.width = 56; tiny.height = 18;              // small and big again = blurred
+    const y = tiny.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(c, 0, 0, 56, 18);
+    c.width = 560; x.imageSmoothingQuality = 'high'; x.drawImage(tiny, 0, 0, 560, 176);
+    return c.toDataURL('image/png');
+  }
+  // Feathers in front of the photos. They swing down like a hammock: quick through the middle, almost still at the ends.
+  // The whole way is written down once. After that the browser moves them by itself, so they cost almost nothing
   function letFall() {
-    plumeUrl = featherPicture(512, 128, true).toDataURL('image/png');
-    document.documentElement.style.setProperty('--plume', 'url(' + plumeUrl + ')');
+    const root = document.documentElement.style;
+    root.setProperty('--plume', 'url(' + pagePlume(false) + ')'); root.setProperty('--plume-far', 'url(' + pagePlume(true) + ')');
     fall = document.createElement('div'); fall.className = 'th-fall'; fall.setAttribute('aria-hidden', 'true');
-    if (!calm) for (let i = 0; i < (small ? 5 : 8); i++) {
-      const f = document.createElement('i'), s = f.style, long = mix(24, 40, fixed(i, 71));
-      s.left = Math.round(fixed(i, 72) * 96) + '%'; s.setProperty('--long', long.toFixed(1) + 's'); s.setProperty('--late', (-long * fixed(i, 73)).toFixed(1) + 's');
-      s.setProperty('--sway', mix(4.2, 7, fixed(i, 74)).toFixed(1) + 's'); s.setProperty('--big', Math.round(mix(46, small ? 92 : 128, fixed(i, 75))) + 'px'); s.setProperty('--soft', (fixed(i, 75) > .8 ? 2.5 : 0) + 'px');
-      f.append(document.createElement('b')); fall.append(f);
+    const tall = Math.max(innerHeight, 600);
+    if (!calm) for (let i = 0; i < (small ? 6 : 10); i++) {
+      const f = document.createElement('i'), [a, b, c, d] = [71, 72, 73, 74].map((k) => fixed(i, k)), long = mix(17, 29, a), swings = Math.round(long / mix(2.6, 3.8, d)), wide = mix(26, 58, c), lean = (b - .5) * 50;
+      f.style.left = Math.round(((i + .2 + .6 * b) / (small ? 6 : 10)) * 96) + '%'; f.style.setProperty('--big', Math.round(mix(44, small ? 88 : 122, c * c)) + 'px');
+      if (c > .86) f.className = 'far';
+      if (f.animate) f.animate(Array.from({ length: swings * 16 + 1 }, (_, n) => {
+        const k = n / (swings * 16), t = k * swings * 2 * Math.PI + .7 * Math.sin(k * 2 * Math.PI * 3 + i), w = wide * (.75 + .25 * Math.sin(k * 2 * Math.PI * 2 + a * 9));
+        return { transform: `translate3d(${(w * Math.sin(t) + 30 * Math.sin(k * 2 * Math.PI + b * 9)).toFixed(1)}px, ${(tall * (-.16 + 1.34 * k) - .42 * w * Math.sin(t) ** 2).toFixed(1)}px, 0) rotate(${(lean + 36 * Math.sin(t - .45)).toFixed(1)}deg) scaleY(${(.66 + .34 * Math.cos(t - .2)).toFixed(3)})` };
+      }), { duration: long * 1000, iterations: Infinity, delay: -long * 1000 * fixed(i, 76) });
+      fall.append(f);
     }
     document.body.append(fall);
     // the thin line that is written through the title
@@ -806,7 +934,7 @@
           if (!gl || gl.isContextLost()) throw new Error('no graphics chip');
           gl.getExtension('OES_standard_derivatives');
           inputsOn = 0;
-          scale = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.5);
+          scale = Math.min(window.devicePixelRatio || 1, small ? 1.75 : 1.5);
           stage = new Stage(gl);
           last = performance.now();
           requestAnimationFrame(frame);
@@ -814,6 +942,7 @@
       }
       const dark = !!(waiting && !calm && stage);
       playing = dark; ready = !dark && !!stage;
+      if (!dark) scale = sharpest();
       document.body.classList.toggle('th-dark', dark);
       document.body.classList.toggle('th-lock', dark);
       if (canvas) canvas.classList.toggle('intro', dark);
@@ -877,18 +1006,21 @@
     if (!b || calm || !b.classList.contains('on') || !b.animate) return;
     const jump = (el, big) => el && el.animate([{ transform: 'scale(1)' }, { transform: 'scale(' + big + ')', offset: .3 }, { transform: 'scale(1)' }], { duration: 650, easing: 'cubic-bezier(.16, 1, .3, 1)' });
     jump(b.querySelector('svg'), 1.45); jump($('favCount'), 1.6);
-    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, big = $('lightbox').hidden;
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y0 = r.top + r.height / 2, big = $('lightbox').hidden;
     [0, 1].forEach((i) => {                                               // two rings of water around the heart
-      const o = document.createElement('i'); o.className = 'th-ring'; o.style.left = x + 'px'; o.style.top = y + 'px';
+      const o = document.createElement('i'); o.className = 'th-ring'; o.style.left = x + 'px'; o.style.top = y0 + 'px';
       (big ? document.body : $('lightbox')).append(o);
       o.animate([{ transform: 'scale(.12)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], { duration: 1000 + i * 250, delay: i * 170, easing: 'cubic-bezier(.16, .8, .4, 1)', fill: 'backwards' }).onfinish = () => o.remove();
     });
     [0, 1, 2].forEach((i) => {
       const f = document.createElement('i'); f.className = 'th-plume'; f.style.setProperty('--big', [74, 48, 38][i] + 'px');
       (big ? document.body : $('lightbox')).append(f);
-      const turn = -90 + (i - 1) * 26, drift = (i - 1) * 46, up = [260, 190, 220][i];
-      const step = (k) => `translate(${x + drift * k + Math.sin(k * 6 + i * 2) * 26 * k}px, ${y - up * (1 - (1 - k) * (1 - k))}px) translate(-50%, -50%) rotate(${turn + Math.cos(k * 6 + i * 2) * 30 * k}deg)`;
-      f.animate([0, .2, .4, .6, .8, 1].map((k) => ({ transform: step(k) + ` scale(${.35 + .65 * Math.min(1, k * 3)})`, opacity: k === 0 ? 0 : k > .75 ? (1 - k) * 4 : 1 })), { duration: 1700 + i * 260, delay: i * 70, easing: 'linear', fill: 'backwards' }).onfinish = () => f.remove();
+      // thrown up, slowed down by the air, and at the top it starts to swing
+      const drift = (i - 1) * 60, up = [270, 200, 230][i];
+      f.animate(Array.from({ length: 31 }, (_, n) => {
+        const k = n / 30, t = k * 8 + i * 2.1, free = k * k * (3 - 2 * k), y = up * (1 - Math.pow(1 - k, 2.6)) - 46 * free * k;
+        return { transform: `translate3d(${(x + drift * (1 - Math.pow(1 - k, 2)) + 30 * free * Math.sin(t)).toFixed(1)}px, ${(y0 - y - 12 * free * Math.sin(t) ** 2).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(mix(-90 + (i - 1) * 24, (i - 1) * 20, free) + 38 * free * Math.sin(t - .45)).toFixed(1)}deg) scale(${(.35 + .65 * Math.min(1, k * 4)).toFixed(3)}, ${((.35 + .65 * Math.min(1, k * 4)) * (1 - .4 * free * (.5 - .5 * Math.cos(t)))).toFixed(3)})`, opacity: k === 0 ? 0 : k > .72 ? (1 - k) / .28 : 1 };
+      }), { duration: 2300 + i * 300, delay: i * 70, easing: 'linear', fill: 'backwards' }).onfinish = () => f.remove();
     });
   });
 

@@ -926,7 +926,7 @@
   }
 
   function drawFront(dt, w, h, scrolled, all) {
-    const [fw, fh] = size(frontC, Math.min(window.devicePixelRatio || 1, 1.5));
+    const [fw, fh] = size(frontC, Math.min(window.devicePixelRatio || 1, small ? 2 : 1.5));
     frontGl.bindFramebuffer(frontGl.FRAMEBUFFER, null); frontGl.viewport(0, 0, fw, fh);
     frontGl.clearColor(0, 0, 0, 0); frontGl.clear(frontGl.COLOR_BUFFER_BIT);
     if (calm) return;
@@ -970,6 +970,7 @@
   function tick(now) {
     let raw = Math.max(0, now - last) / 1000;
     if (raw > 3) raw = 0;                                               // the page was asleep in another tab
+    if (now - last < 11) return;                                        // some screens ask for 120 pictures a second. 60 look the same and keep the phone cool
     last = now;
     const dt = Math.min(raw, .05);
     clock += dt;
@@ -984,7 +985,7 @@
       // (one slow frame can be just a photo arriving, so wait for the second)
       lag = raw > .2 ? lag + 1 : 0;
       if (lag > 1) { book.moments = 3; book.scale = Math.max(.5, book.scale * .6); }
-      else if (raw > .2) { /* wait and see */ } else if (raw > .030 && bookTime >= 0) { if (book.moments > 4) book.moments--; else if (book.scale > .8) book.scale = Math.max(.8, book.scale - .1); }
+      else if (raw > .2) { /* wait and see */ } else if (raw > .040 && bookTime >= 0) { if (book.moments > 4) book.moments--; else if (book.scale > 1.1) book.scale = Math.max(1.1, book.scale - .1); }
       stuck = raw > .4 && book.scale <= .5 ? stuck + 1 : 0;
       if (stuck > 3) { endIntro(); return; }
       blow(clock, dt, 0);
@@ -1008,7 +1009,7 @@
 
     // --- is this phone keeping up? If not, draw less
     if (!book && !calm) {
-      frames++; if (raw > .030) slow++;
+      frames++; if (raw > .040) slow++;                                 // 33 ms is normal: phones that save power draw 30 pictures a second
       if (frames >= 80) {
         if (slow > 40 && quality > 0) { quality -= .5; far.count = Math.ceil(far.count / 2); far.list.length = Math.min(far.list.length, far.count); if (!quality) { near.count = 0; near.list = near.list.filter((p) => p.once); } }
         frames = slow = 0;
@@ -1021,7 +1022,7 @@
     if (!book && !calm) far.step(dt, cw, ch, scrolled);
     if (calm) far.fill(cw, ch);
 
-    const [w, h] = size(backC, quality < 1 ? (quality ? .7 : .45) : Math.min(window.devicePixelRatio || 1, 1.5));
+    const [w, h] = size(backC, Math.min(window.devicePixelRatio || 1, [1.1, 1.4, small ? 2 : 1.5][quality * 2]));      // fewer petals first, always sharp
     scene.draw(null, w, h, cw, ch, clock, 0, scrollY, sinkNow());
     painter.begin(cw, ch, 1); painter.list(far.list, cw, ch);
     const foot = $('contact').getBoundingClientRect();

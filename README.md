@@ -128,7 +128,7 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - The large photo on page 1 is the **Background picture** you choose. The others are spread over the whole folder: up to 26 small copies, only 4 when the customer's phone is set to save data. They come through your Worker, so one intro uses about 26 of your 100,000 free requests a day.
 - It plays once per visit and can be skipped. It doesn't play inside LINE or Instagram, because those customers are sent to their own browser first.
 - The layout, darkness and blur settings are not used while a theme is on. They are kept for when you turn it off.
-- **Weak phones** get less motion blur, fewer petals and a softer picture. If a phone can't draw the book at all, it goes straight to the photos. Phones set to "reduce motion" get a still page without the book. If the theme files are missing, the customer gets the normal page.
+- **Weak phones** get less motion blur and fewer petals. The page always stays sharp. If a phone can't draw the book at all, it goes straight to the photos. Phones set to "reduce motion" get a still page without the book. If the theme files are missing, the customer gets the normal page.
 - The look is inspired by the mood of the song. No music is played, because the song is copyrighted.
 - The letters are Anuphan (free, SIL Open Font License). The leather and paper are made from the texture packs `Leather031` and `Paper002`, made smaller for phones.
 
@@ -138,7 +138,7 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - **The page:** photos lie on the sand like prints. Scrolling down looks at the sand with moving leaf shadows, and at the end of the page the sea comes in.
 - **Life in the background:** jet skis with spray, a longtail boat, a parasail, buoys, parasols, seagulls and limestone islands. The net has the official beach size (8.5 m long, 1 m high, top at 2.43 m).
 - **Small extras:** a tapped heart serves a small ball into the Favorites button. Tapping the big ball makes it jump.
-- **Weak phones** get fewer pixels and no light rays. If a phone can't draw the beach at all, it goes straight to the photos. Phones set to "reduce motion" get a still beach without the intro.
+- **Weak phones** get a slightly softer picture (never pixelated), then fewer pictures a second, then no light rays. If a phone can't draw the beach at all, it goes straight to the photos. Phones set to "reduce motion" get a still beach without the intro.
 - To change the beach, open `theme-beach.js`: `LENGTH`, `CUT`, `DOLLY` and `PHOTOS` are the times in seconds, `life(s, flat)` draws the boats and everything around them, and `isle(...)` in the sky part draws one island each.
 - The letters are Kanit (free, SIL Open Font License). The sand and palm bark are made from the texture packs `sand_03` and `palm_bark`, made smaller for phones.
 
@@ -149,7 +149,7 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - **The page:** flowers and ribbons stay in the corners at the top, feathers fall slowly in front of the photos, and two more bouquets open at the end of the page. When a photo is open, the feathers fall behind it.
 - **Water on the page:** now and then a drop falls behind the photos and rings run out from it. Touching or clicking anywhere makes a ring too, also on the dark lake during the intro. Dew lies on the petals.
 - **Small extra:** a tapped heart makes two rings of water and lets three feathers fly up.
-- **Weak phones** get fewer pixels and fewer feathers. If a phone can't draw the flowers at all, it goes straight to the photos on a soft pearl background. Phones set to "reduce motion" get a still page without the intro.
+- **Smooth and sharp:** the open bouquets are painted once as a picture and then only sway, so the page costs the phone very little and stays sharp. Before the intro, a hidden rehearsal measures how many pixels this phone can draw 60 times a second. If a phone still can't keep up, it first draws 30 pictures a second, and only then fewer pixels. If a phone can't draw the flowers at all, it goes straight to the photos on a soft pearl background. Phones set to "reduce motion" get a still page without the intro.
 - To change it, open `theme-robin.js`: `BEAT` is the length of one beat, `TOUCH`, `BURST`, `PHOTOS` and `LENGTH` are counted in beats, `BOUQUET` is the list of flowers (place, size, how far open), `FIRST` is the list of falling drops, `SHORE` is how high the end of the lake sits in the picture, and `far` is how far the lens zooms in.
 - The letters are Trirong (titles) and Anuphan (the rest), both free, SIL Open Font License.
 
