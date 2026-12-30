@@ -15,6 +15,7 @@
 
   // ---------- Default look (you can change these in config.js under DEFAULTS) ----------
   const LAYOUTS = ['grid', 'square', 'column', 'oneup'];
+  const VERSION = (document.currentScript && document.currentScript.src.match(/\?v=\w+$/) || [''])[0];   // from index.html, so browsers never mix old and new files
   const THEMES = ['ethereal', 'beach']; // Overdriven Themes. Each one lives in theme-NAME.js and theme-NAME.css
   const D = Object.assign(
     { layout: 'grid', cols: 4, colsPhone: 2, gap: 6, dim: 50, blur: 0 },
@@ -292,9 +293,9 @@
     if (!THEMES.includes(name)) return Promise.resolve(null);
     if (!themeLoads[name]) {
       const css = document.createElement('link');
-      css.rel = 'stylesheet'; css.href = 'theme-' + name + '.css';
+      css.rel = 'stylesheet'; css.href = 'theme-' + name + '.css' + VERSION;
       const js = document.createElement('script');
-      js.src = 'theme-' + name + '.js';
+      js.src = 'theme-' + name + '.js' + VERSION;
       const loaded = (el) => new Promise((ok, no) => { el.onload = ok; el.onerror = no; document.head.appendChild(el); });
       themeLoads[name] = Promise.all([loaded(css), loaded(js)])
         .then(() => window.GalleryThemes[name])
@@ -434,6 +435,7 @@
     renderStatus();
     if (!theme) setupBackground();
     $('btnDownloadAll').hidden = !(G.P.allowDl && cfg.SHOW_DOWNLOAD_ALL !== false && G.folderId);
+    $('btnSend').classList.toggle('primary', $('btnDownloadAll').hidden);      // no downloads here? Then sending is the main button and gets the text
     setActions(true);
     updateFavCount();
     if (files || !prev || prev.P.layout !== G.P.layout) renderGrid(); else applyLayout();
@@ -1727,9 +1729,9 @@
   const chip = (svg, cls) => '<span class="g-chip ' + (cls || '') + '">' + svg + '</span>';
   const CHIPS = () => ({                                     // small copies of the real buttons, shown inside the sentences
     heart: chip($('btnFavFilter').querySelector('svg').outerHTML),
-    dl: chip($('btnDownloadAll').querySelector('svg').outerHTML),
-    help: chip($('btnHelp').querySelector('svg').outerHTML),
-    send: chip(t('send'), 'blue'),
+    dl: chip($('btnDownloadAll').querySelector('svg').outerHTML),                                     // the small icon in the photo viewer
+    down: chip($('btnDownloadAll').querySelector('svg').outerHTML + '&nbsp;' + t('dlBtn'), 'blue'),   // the big button with text
+    send: chip($('btnSend').querySelector('svg').outerHTML),
     where: t(theme ? 'g.where.bottom' : 'g.where.top'),
   });
 
@@ -1805,30 +1807,52 @@
   $('btnGuideClose').addEventListener('click', closeGuide);
   $('guide').addEventListener('click', (e) => { if (e.target.id === 'guide') closeGuide(); });
 
-  // ---------- First visit: three short tips that point at the real buttons ----------
+  // ---------- First visit: three short tips ----------
+  //  1 = tap hearts,  2 = download (page goes dark, the button stays bright),  3 = send your picks (same)
+  const tipSteps = () => ($('btnDownloadAll').hidden ? [1, 3] : [1, 2, 3]);
+  const tipTarget = () => (tipStep === 2 ? $('btnDownloadAll') : tipStep === 3 ? $('btnSend') : null);
   function startTips() {
     if (inApp || isPreview) return;                          // inside LINE/Instagram the "open in browser" message comes first
     try { if (localStorage.getItem('tips-seen') === '1') return; } catch (_) { return; }
-    showTip(favs.size ? 2 : 1);
+    showTip(favs.size ? tipSteps()[1] : 1);
   }
   function showTip(n) {
+    const steps = tipSteps();
+    if (!steps.includes(n)) n = 3;
     tipStep = n;
     document.body.dataset.tip = n;                           // style.css draws the ring around the right button
-    $('tipText').innerHTML = t(n === 3 && $('btnDownloadAll').hidden ? 'tip.3nodl' : 'tip.' + n, CHIPS());
-    $('tipCount').textContent = t('lb.counter', { i: n, n: 3 });
+    $('tipText').innerHTML = t('tip.' + n, CHIPS());
+    $('tipCount').textContent = (steps.indexOf(n) + 1) + '/' + steps.length;
     $('btnTipNext').textContent = t(n === 3 ? 'tip.done' : 'tip.next');
     $('btnTipSkip').hidden = n === 3;
     $('tips').hidden = false;
+    shadeAround();
+  }
+  // The dark layer has a hole exactly where the button is. The button itself can really be tapped through it
+  function shadeAround() {
+    const el = tipTarget();
+    $('tipShade').hidden = !el;
+    if (!el) return;
+    const b = el.getBoundingClientRect(), W = innerWidth, H = innerHeight + 200, g = 7;      // 200: phone browsers hide their address bar
+    const x = b.left - g, y = b.top - g, w = b.width + g * 2, h = b.height + g * 2, r = h / 2;
+    $('tipShade').style.clipPath = `path(evenodd, "M0 0H${W}V${H}H0Z M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z")`;
   }
   function endTips() {
     if (!tipStep) return;
     tipStep = 0;
     delete document.body.dataset.tip;
-    $('tips').hidden = true;
+    $('tips').hidden = $('tipShade').hidden = true;
     try { localStorage.setItem('tips-seen', '1'); } catch (_) {}
   }
-  $('btnTipNext').addEventListener('click', () => { if (tipStep === 3) endTips(); else showTip(tipStep + 1); });
+  const nextTip = () => { if (tipStep === 3) endTips(); else showTip(tipStep + 1); };
+  $('btnTipNext').addEventListener('click', nextTip);
+  $('tipShade').addEventListener('click', nextTip);
   $('btnTipSkip').addEventListener('click', endTips);
+  $('btnDownloadAll').addEventListener('click', endTips);    // they found it
+  $('btnSend').addEventListener('click', endTips);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') endTips(); });
+  window.addEventListener('resize', shadeAround);
+  $('topbar').addEventListener('animationend', shadeAround);
 
   // ============================================================
   //  START

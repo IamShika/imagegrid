@@ -77,9 +77,10 @@ html:has(.th-ethereal) {
   .th-ethereal .pill svg { transition: transform .5s var(--settle); }
   .th-ethereal #btnFavFilter:hover svg { transform: scale(1.18); }
   .th-ethereal #btnDownloadAll:hover svg { transform: translateY(3px); }
+  .th-ethereal #btnSend:hover svg { transform: translate(3px, -3px) rotate(6deg); }
   .th-ethereal #btnHelp:hover svg { transform: rotate(14deg); }
 }
-@media (max-width: 520px) { .th-ethereal .pill { font-size: 15px; } .th-ethereal .pill .lbl { display: none; } }
+@media (max-width: 520px) { .th-ethereal .pill { font-size: 15px; } .th-ethereal .pill:not(.primary) .lbl { display: none; } }
 
 /* ---------- Title: like a subtitle in a film ---------- */
 .th-ethereal .hero {
@@ -243,9 +244,12 @@ body:not(.th-dark) .layout-spreads .spread.in .tile img.loaded { opacity: 1; ani
   text-align: center; pointer-events: none; animation: th-title 1s var(--settle);
 }
 .th-ethereal .tips::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: rgba(10, 18, 13, .94); }
+/* tips 2 and 3 have the dark layer of style.css behind them already */
+.th-ethereal[data-tip="2"] .tips, .th-ethereal[data-tip="3"] .tips { background: none; }
+.th-ethereal[data-tip="2"] .tips::after, .th-ethereal[data-tip="3"] .tips::after { display: none; }
 .th-ethereal .tips p { margin: 0 auto 6px; max-width: 26ch; font-size: clamp(21px, 5.4vw, 28px); font-weight: 400; line-height: 1.5; color: #fffbe9; text-wrap: balance; }
 .th-ethereal .tips-row { justify-content: center; gap: 6px; pointer-events: auto; }
-.th-ethereal .tips-row .muted { display: none; }
+.th-ethereal .tips-row .muted { margin: 0 8px 0 0; color: var(--cream-soft); font-size: 15px; }
 .th-ethereal .tips .btn, .th-ethereal .tips .btn.primary { background: none; border: 0; color: var(--cream); font-size: 16px; text-decoration: underline; text-decoration-color: rgba(244, 201, 197, .7); text-underline-offset: 6px; }
 .th-ethereal .tips .btn:hover { text-decoration-color: var(--petal); text-decoration-thickness: 2px; }
 .th-ethereal .tips .btn.ghost { color: var(--cream-soft); text-decoration-color: transparent; }
@@ -254,7 +258,7 @@ body:not(.th-dark) .layout-spreads .spread.in .tile img.loaded { opacity: 1; ani
 .th-ethereal[data-tip="1"] .tile .fav { background: none; opacity: 1; }
 .th-ethereal[data-tip="1"] .tile .fav:not(.on) { outline: 0; color: var(--petal); animation: th-beat 2.4s ease-in-out infinite; }
 @keyframes th-beat { 50% { transform: scale(1.22); } }
-.th-ethereal[data-tip="2"] #btnSend, .th-ethereal[data-tip="3"] #btnDownloadAll, .th-ethereal[data-tip="3"] #btnHelp { outline: 2px solid var(--petal); outline-offset: 3px; }
+.th-ethereal[data-tip="2"] #btnDownloadAll, .th-ethereal[data-tip="3"] #btnSend { outline: 2px solid var(--petal); outline-offset: 3px; }
 
 /* ---------- LINE / Instagram bar, messages, keyboard focus ---------- */
 .th-ethereal .inapp { position: relative; z-index: 6; background: #f6e7e0; color: var(--ink); }

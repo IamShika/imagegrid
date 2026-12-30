@@ -75,8 +75,8 @@ body.noscroll { overflow: hidden; }
   .pill { padding: 0 10px; font-size: 12px; }
   .topbar.has-actions .brand { display: none; }
   .topbar.has-actions .bar-right { justify-content: space-between; }
-  .pill .lbl { display: none; }
-  #btnFavFilter, #btnDownloadAll { padding: 0 11px; }
+  .pill:not(.primary) .lbl { display: none; }
+  #btnFavFilter, #btnSend:not(.primary) { padding: 0 11px; }
 }
 
 .pill {
@@ -93,6 +93,13 @@ body.noscroll { overflow: hidden; }
 .pill.active .heart-icon path { fill: var(--heart); stroke: var(--heart); }
 
 .heart-icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+
+/* Very small phones: a little less air between the buttons */
+@media (max-width: 350px) {
+  .topbar { padding: 0 6px; }
+  .bar-right { gap: 5px; } .actions { gap: 4px; }
+  .pill.primary { padding: 0 9px; }
+}
 
 /* ---------- Title area (sits right on the background picture) ---------- */
 .hero {
@@ -493,10 +500,16 @@ body.noscroll { overflow: hidden; }
 
 /* The ring around the button a tip talks about */
 [data-tip="1"] .tile .fav { opacity: 1; background: rgba(0, 0, 0, .7); }
-[data-tip="1"] .tile .fav:not(.on), [data-tip="2"] #btnSend, [data-tip="3"] #btnDownloadAll, [data-tip="3"] #btnHelp {
+[data-tip="1"] .tile .fav:not(.on), [data-tip="2"] #btnDownloadAll, [data-tip="3"] #btnSend {
   outline: 3px solid var(--accent-text); outline-offset: 2px;
 }
+[data-tip="2"] #btnDownloadAll, [data-tip="3"] #btnSend { animation: tip-ring 1.5s ease-in-out infinite; }
+@keyframes tip-ring { 50% { outline-offset: 5px; } }
+/* Tips 2 and 3: everything goes dark except the button. app.js cuts the hole */
+.tip-shade { position: fixed; z-index: 50; top: 0; left: 0; right: 0; height: calc(100% + 200px); background: rgba(0, 0, 0, .78); cursor: pointer; animation: tip-dark .35s ease-out; }
+@keyframes tip-dark { from { opacity: 0; } }
+[data-tip="2"] .tips, [data-tip="3"] .tips { z-index: 51; }
 .guide :focus-visible, .tips :focus-visible, .inapp :focus-visible, #btnHelp:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .inapp :focus-visible { outline-color: #2b2000; }
 .guide-list summary:focus-visible { outline-offset: -3px; }
-@media (prefers-reduced-motion: reduce) { .tips { animation: none; } .guide-list summary svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tips, .tip-shade, [data-tip] .pill { animation: none !important; } .guide-list summary svg { transition: none; } }

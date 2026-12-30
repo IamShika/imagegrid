@@ -12,7 +12,7 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 **What your customer can do**
 - See all photos in a grid (or Square / Column / One-up), click one to view it big, flip with arrow keys or swipe
-- Tap the ♡ on the photos they like, then press **Send my picks** to copy the list or open your Instagram, LINE or email
+- Tap the ♡ on the photos they like, then press the paper plane (**Send my picks**) to copy the list or open your Instagram, LINE or email
 - Download **all photos** or **only their favorites**, every photo as its own file (no zip)
 - Switch between **ENG | TH** (Thai is shown first for Thai visitors)
 
@@ -146,7 +146,7 @@ Theme 3 is shown as "coming soon". When a new theme needs it, only the website f
 
 ## The customer guide
 
-- **First visit:** three short tips point at the real buttons (♡, Send my picks, Download). They can be skipped and don't come back on that device.
+- **First visit:** three short tips. 1: tap ♡ on photos you like. 2: the page goes dark and only the **Download** button stays bright. 3: the same for the paper plane (**Send my picks**). If downloads are off for a gallery, tip 2 is left out. They can be skipped and don't come back on that device.
 - **The ? button** in the top bar opens the full guide at any time. It only shows what fits that customer: iPhone, Android or computer, inside an app or not, downloads on or off.
 - To change the words, edit the lines starting with `tip.` and `g.` in `lang.js`. `{heart}`, `{send}`, `{dl}` and `{help}` become small pictures of the buttons.
 

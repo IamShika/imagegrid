@@ -952,11 +952,12 @@
       q.n('hasWords', this.words && s.wordsAt ? 1 : 0); q.v4('wordsAt', s.wordsAt || [0, 0, 1, 1]); q.v4('ball', [...s.ball, BALL_R]); q.v4('nut', [...s.nut, .095]); q.v4('jetA', s.jets[0]); q.v4('jetB', s.jets[1]);
       draw(gl, this.land);
       q = this.use('sky', s); q.v3('R', s.right); q.v3('U', s.up); q.v3('F', s.fwd); gl.uniform2f(q.u.lens, s.lens[0], s.lens[1]); draw(gl, this.full);
-      if (s.near) { this.spray(s); this.cloths(s); }
+      if (s.near) this.spray(s);
       if (s.gulls) {
         q = this.use('gull', s);
         s.gulls.forEach((g) => { q.v3('at', g.at); q.v4('fly', g.fly); draw(gl, this.bird); });
       }
+      if (s.near) this.cloths(s);                                        // the net last: birds, boats and sky are all behind it
 
       // --- 4. things close to the lens are out of focus: draw them apart, blur them, and lay them over the sharp beach
       gl.disable(gl.DEPTH_TEST);
@@ -1104,8 +1105,8 @@
 
     const gulls = one || stay > .9 ? null : Array.from({ length: small ? 5 : 7 }, (_, i) => {
       const q = clock * .055 * mix(.8, 1.2, fixed(i, 61)) + fixed(i, 62) * 1.7 + i * .13, u = ((q % 1.7) + 1.7) % 1.7 - .35;
-      const flap = Math.sin(clock * mix(6, 8, fixed(i, 63)) + i) * smooth(-.2, .5, Math.sin(clock * .7 + i * 2)), w = wide > 1 ? 11 : 5;
-      return { at: [mix(-w, w, u) + Math.sin(clock * .5 + i) * .3, 3.0 + fixed(i, 64) * 3.2 + Math.sin(clock * .8 + i * 3) * .15, -9.5 - fixed(i, 65) * 5], fly: [-.75 + .5 * fixed(i, 67), flap, mix(.75, 1.15, fixed(i, 66)), Math.sin(clock * .6 + i) * .30] };
+      const flap = Math.sin(clock * mix(6, 8, fixed(i, 63)) + i) * smooth(-.2, .5, Math.sin(clock * .7 + i * 2)), w = wide > 1 ? 24 : 11;
+      return { at: [mix(-w, w, u) + Math.sin(clock * .5 + i) * .3, 7.5 + fixed(i, 64) * 7.5 + Math.sin(clock * .8 + i * 3) * .3, -20 - fixed(i, 65) * 12], fly: [-.75 + .5 * fixed(i, 67), flap, mix(1.2, 1.7, fixed(i, 66)), Math.sin(clock * .6 + i) * .30] };
     });
     // jet skis cross the bay from both sides. In the film they are timed to pass in scene 2 and in scene 3
     const lap = (v, from) => ((from + v * (clock - START)) % 76 + 76 * 3) % 76 - 38;

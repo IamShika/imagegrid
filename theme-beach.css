@@ -74,9 +74,10 @@ html:has(.th-beach) {
   .th-beach .pill svg { transition: transform .5s var(--slide); }
   .th-beach #btnFavFilter:hover svg { transform: scale(1.18); }
   .th-beach #btnDownloadAll:hover svg { transform: translateY(3px); }
+  .th-beach #btnSend:hover svg { transform: translate(3px, -3px) rotate(6deg); }
   .th-beach #btnHelp:hover svg { transform: rotate(14deg); }
 }
-@media (max-width: 520px) { .th-beach .pill .lbl { display: none; } }
+@media (max-width: 520px) { .th-beach .pill:not(.primary) .lbl { display: none; } }
 
 /* ---------- Title: printed on the tape of the net ---------- */
 .th-beach .hero {
@@ -220,7 +221,7 @@ html:has(.th-beach) {
 .th-beach[data-tip="1"] .tile .fav { background: none; opacity: 1; }
 .th-beach[data-tip="1"] .tile .fav:not(.on) { outline: 0; color: #fff; animation: th-beat 1.6s ease-in-out infinite; }
 @keyframes th-beat { 50% { transform: scale(1.25); color: var(--sun); } }
-.th-beach[data-tip="2"] #btnSend, .th-beach[data-tip="3"] #btnDownloadAll, .th-beach[data-tip="3"] #btnHelp { outline: 3px solid var(--tape); outline-offset: 2px; }
+.th-beach[data-tip="2"] #btnDownloadAll, .th-beach[data-tip="3"] #btnSend { outline: 3px solid var(--sun); outline-offset: 2px; }
 
 /* ---------- LINE / Instagram bar, keyboard focus ---------- */
 .th-beach .inapp { position: relative; z-index: 6; background: var(--sun); color: var(--navy); }
