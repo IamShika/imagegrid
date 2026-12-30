@@ -7,7 +7,7 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 | Piece | Where | Secret? |
 |---|---|---|
-| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the themes. Ethereal: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2`. Beach Volleyball: `theme-beach.js`, `theme-beach.css`, `beach-sand.jpg`, `beach-bark.jpg` and the four `kanit-…woff2` files. Robin: `theme-robin.js`, `theme-robin.css` and the two `trirong-…woff2` files. Echo: `theme-echo.js`, `theme-echo.css`, the four `chakra-…woff2` files and `techmono-latin.woff2` | GitHub Pages (public) | No secrets in these files |
+| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the themes. Ethereal: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2`. Beach Volleyball: `theme-beach.js`, `theme-beach.css`, `beach-sand.jpg`, `beach-bark.jpg`, `beach-waves.mp3` and the four `kanit-…woff2` files. Robin: `theme-robin.js`, `theme-robin.css` and the two `trirong-…woff2` files. Echo: `theme-echo.js`, `theme-echo.css`, the four `chakra-…woff2` files and `techmono-latin.woff2` | GitHub Pages (public) | No secrets in these files |
 | `worker.js`, your Google API key, your PIN, your saved galleries | Cloudflare (Worker + KV) | Key and PIN are stored as **secrets** inside Cloudflare, never in a file |
 
 **What your customer can do**
@@ -63,7 +63,7 @@ The names in Cloudflare's menus change from time to time, so they may look a lit
 
 1. Open `config.js` and check `WORKER_URL` is your Worker address. Fill in your studio name, Instagram, LINE and email.
 2. Create a **Public** repository (e.g. `gallery`).
-3. Upload `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, `README.md`, all `theme-…` files, the `ethereal-…` and `beach-…` pictures and all `.woff2` font files, then **Commit changes**. Do not upload `worker.js`.
+3. Upload `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, `README.md`, all `theme-…` files, the `ethereal-…` pictures, all `beach-…` files (two pictures and the sound) and all `.woff2` font files, then **Commit changes**. Do not upload `worker.js`.
 4. **Settings → Pages → Branch: `main` / `(root)` → Save.**
 5. After a minute your site is live at `https://YOURNAME.github.io/gallery/`.
 
@@ -133,13 +133,16 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - The letters are Anuphan (free, SIL Open Font License). The leather and paper are made from the texture packs `Leather031` and `Paper002`, made smaller for phones.
 
 **Beach Volleyball** (theme 2)
-- **Intro, 7 seconds:** one camera visits three spots of the same beach. First the shore from above, with the gallery's name written in the sand until a wave washes over it. Cut to a long 55 mm lens under the palm trees, with a black wind chime out of focus in front. Cut to the net, where the camera comes down to the ball and the photos slide in.
+- **Intro, 7 seconds:** one camera visits three spots of the same beach. First the shore from above, with the gallery's name written in the sand and the footsteps of the two people who wrote it, until a wave washes over it. Cut to a long 55 mm lens under the palm trees, with a black wind chime out of focus in front. Cut to the net, where the camera comes down to the ball and the photos slide in.
 - Everything is drawn live by the phone's graphics chip. There is no video file, and the intro uses none of your Worker requests.
 - **The page:** photos lie on the sand like prints. Scrolling down looks at the sand with moving leaf shadows, and at the end of the page the sea comes in.
-- **Life in the background:** jet skis with spray, a longtail boat, a parasail, buoys, parasols, seagulls and limestone islands. The net has the official beach size (8.5 m long, 1 m high, top at 2.43 m).
+- **Life in the background:** jet skis with riders and spray, a longtail boat with its captain and two guests, a parasail, buoys, parasols with sunbeds, a coconut to drink, seagulls and limestone islands. The net has the official beach size (8.5 m long, 1 m high, top at 2.43 m).
+- **Sound of the sea:** browsers only allow sound after a tap, so the waves fade in with the visitor's first tap. The round button at the top turns them off, and the phone remembers it. They get softer between the photos and stop while a video plays. The sound (`beach-waves.mp3`, 330 KB) is only downloaded when it's needed. It's a 40 second loop made from "Sea gently lapping waves, far away seagulls" by jonathanslattermusic. For another sound, replace the file and set `LOOP` in `theme-beach.js` to its start and end in seconds.
+- **Baked, so the phone has less work:** things that stand still are painted once and then only looked up. These are the islands with their bumps, trees and shadows (`BAKE_FS`), the shadows of the parasols and beds on the sand, and the shadow of every object on itself. Only the moving leaf shadows are painted again, every second picture.
+- **The wings of the seagulls** use inverse kinematics: `wing(tipX, tipY)` gets the place of the wing tip, and the elbow finds its own place.
 - **Small extras:** a tapped heart serves a small ball into the Favorites button. Tapping the big ball makes it jump.
 - **Weak phones** get a slightly softer picture (never pixelated), then fewer pictures a second, then no light rays. If a phone can't draw the beach at all, it goes straight to the photos. Phones set to "reduce motion" get a still beach without the intro.
-- To change the beach, open `theme-beach.js`: `LENGTH`, `CUT`, `DOLLY` and `PHOTOS` are the times in seconds, `life(s, flat)` draws the boats and everything around them, and `isle(...)` in the sky part draws one island each.
+- To change the beach, open `theme-beach.js`: `LENGTH`, `CUT`, `DOLLY` and `PHOTOS` are the times in seconds, `life(s, flat)` places the boats and everything around them, `jetSki`, `longtail`, `sunbed`, `coconut` and `seagull` build their shapes, and `isle(...)` paints one island each.
 - The letters are Kanit (free, SIL Open Font License). The sand and palm bark are made from the texture packs `sand_03` and `palm_bark`, made smaller for phones.
 
 **Robin** (theme 3)

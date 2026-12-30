@@ -49,6 +49,11 @@ html:has(.th-beach) {
 .th-beach .lang button { min-height: 42px; padding: 0 5px; color: var(--navy); }
 .th-beach .lang button.on { color: var(--tape); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .th-beach .lang .sep { color: var(--line); }
+.th-sound { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -6px 0 auto; padding: 0; border: 0; border-radius: 50%; background: #fff; color: var(--navy); cursor: pointer; transition: color .25s, transform .35s var(--slide); }
+.th-sound:active { transform: scale(.95); }
+.th-sound svg { width: 23px; height: 23px; }
+.th-sound[aria-pressed="true"] { color: var(--tape); }
+.th-sound[aria-pressed="true"] .off, .th-sound[aria-pressed="false"] .on { display: none; }
 
 /* ---------- The dock: all buttons within reach of the thumb ---------- */
 .th-beach .topbar {
