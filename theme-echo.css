@@ -1,0 +1,228 @@
+/* ============================================================
+   Overdriven Theme 4: ECHO - the look
+   A dark room, black and paper white. The only color is the orange cursor, so orange always means "here". No round corners.
+   Everything starts with .th-echo, so the normal page is never touched.
+   ============================================================ */
+@font-face { font-family: "Chakra Petch"; src: url(chakra-latin-500.woff2) format('woff2'); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url(chakra-latin-700.woff2) format('woff2'); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: "Chakra Petch"; src: url(chakra-thai-500.woff2) format('woff2'); font-weight: 400 500; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Chakra Petch"; src: url(chakra-thai-700.woff2) format('woff2'); font-weight: 600 700; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: EchoMono; src: url(techmono-latin.woff2) format('woff2'); font-display: swap; }
+
+.th-echo {
+  --ink: #0a0a0d; --white: #f1ebdf; --grey: #b9b5ae; --cursor: #ff6a2b;
+  --hazard: repeating-linear-gradient(-58deg, #f1ebdf 0 9px, #0a0a0d 9px 18px);
+  --mono: EchoMono, "Chakra Petch", "Noto Sans Thai", monospace;
+  --bg: #060609; --panel: #0d0d12; --panel-2: #20212b; --line: #4a4c5c; --text: var(--white); --muted: var(--grey);
+  --accent: var(--white); --accent-hover: var(--cursor); --accent-text: var(--cursor); --heart: var(--cursor);
+  --snap: cubic-bezier(.16, 1, .3, 1);
+  color: var(--white); font-family: "Chakra Petch", "Noto Sans Thai", -apple-system, sans-serif; font-size: 16px; font-weight: 500; accent-color: var(--cursor); caret-color: var(--cursor); color-scheme: dark;
+}
+.th-echo ::selection { background: var(--cursor); color: #0a0a0d; }
+html:has(.th-echo) {
+  scrollbar-color: #565969 #0a0a0d;
+  /* the still room: seen before the drawing starts, and on phones that can't draw it */
+  background: #060609 radial-gradient(70% 46% at 100% 100%, rgba(255, 84, 20, .5), transparent 70%) fixed;
+}
+html:has(.th-dark.th-echo) { background: #000; }
+.th-echo button, .th-echo input, .th-echo textarea, .th-echo select { font-family: inherit; }
+
+/* ---------- The drawing ---------- */
+.th-scene { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
+.th-scene.intro { z-index: 300; pointer-events: auto; background: #000; }
+.th-lock { overflow: hidden; }
+.th-dark > :not(canvas):not(.th-skip) { visibility: hidden; }     /* nothing to tab into behind the film */
+.th-skip {
+  position: fixed; z-index: 310; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  min-width: 72px; min-height: 44px; padding: 0 16px; border: 1px solid #fff; border-radius: 0; background: rgba(0, 0, 0, .6); cursor: pointer; color: #fff; font: 16px var(--mono);
+}
+.th-skip:hover { background: #fff; color: #000; }
+.th-char { position: fixed; z-index: 120; top: 0; left: 0; font: 700 21px/1 var(--mono); pointer-events: none; will-change: transform; text-shadow: 0 0 10px currentColor; }
+.lightbox .th-char { z-index: 0; }
+.th-say { position: fixed; z-index: 30; margin: 0; max-width: min(270px, calc(100vw - 24px)); padding: 7px 11px; background: var(--white); color: var(--ink); font: 700 15px/1.45 var(--mono); pointer-events: none; }
+.th-say::after { content: ""; position: absolute; right: 34px; top: 100%; border: 7px solid transparent; border-top-color: var(--white); border-right-color: var(--white); border-bottom-width: 0; }
+
+/* ---------- Top of the page: the studio and the language ---------- */
+.th-head {
+  position: absolute; z-index: 5; top: 0; left: 0; right: 0; padding: 14px max(clamp(14px, 4vw, 56px), calc((100% - 1480px) / 2 + 56px));
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.th-echo .brand { display: block; margin: 0; padding: 0 12px; background: var(--white); color: var(--ink); font-size: 14px; font-weight: 700; line-height: 34px; letter-spacing: 0; }
+.th-echo .lang { padding: 0 8px; background: var(--ink); border: 1px solid var(--white); border-radius: 0; font: 15px var(--mono); }
+.th-echo .lang button { min-height: 38px; padding: 0 5px; color: var(--grey); }
+.th-echo .lang button.on { color: #fff; text-decoration: underline; text-decoration-color: var(--cursor); text-decoration-thickness: 3px; text-underline-offset: 6px; font-weight: 500; }
+.th-echo .lang .sep { color: var(--line); }
+
+/* ---------- The dock: all buttons within reach of the thumb ---------- */
+.th-echo .topbar {
+  position: fixed; z-index: 40; top: auto; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: max-content; max-width: calc(100vw - 20px); height: 60px; margin: 0 auto; padding: 5px 6px 0; border: 1px solid var(--white); border-radius: 0; backdrop-filter: none;
+  background: var(--hazard) 0 0 / 100% 5px no-repeat, var(--ink); box-shadow: 0 14px 40px rgba(0, 0, 0, .7);
+}
+.th-echo .bar-right { width: auto; gap: 3px; }
+.th-echo .actions { gap: 3px; }
+.th-echo .actions[hidden] + .help { display: none; }
+.th-echo .topbar:not(.has-actions) { display: none; }
+.th-echo .pill { height: 44px; min-width: 44px; padding: 0 13px; justify-content: center; background: none; color: var(--white); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; border-radius: 0; }
+.th-echo .pill:hover { background: var(--panel-2); }
+.th-echo .pill.primary { order: 3; background: var(--white); color: var(--ink); font-weight: 700; padding: 0 20px; }
+.th-echo .pill.primary:hover { background: var(--cursor); }
+.th-echo .pill.active { background: var(--cursor); color: var(--ink); }
+.th-echo .pill.active .heart-icon path { fill: var(--ink); stroke: var(--ink); }
+.th-echo .pill svg { width: 20px; height: 20px; } .th-echo .help svg { width: 23px; height: 23px; }
+.th-echo #favCount { display: inline-block; font-family: var(--mono); }
+.th-echo .pill, .th-echo .btn, .th-echo .icon-btn { transition: background .15s, color .15s, transform .3s var(--snap); }
+.th-echo .pill:active, .th-echo .btn:active, .th-echo .icon-btn:active { transform: translateY(2px); }
+@media (max-width: 520px) { .th-echo .pill:not(.primary) .lbl { display: none; } }
+
+/* ---------- Title: the metal itself is drawn by theme-echo.js, exactly on top of these letters ---------- */
+.th-echo .hero {
+  position: relative; max-width: 1480px; min-height: min(46vh, 470px); margin: 0 auto; padding: 84px clamp(16px, 4vw, 56px) 34px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; text-align: left; text-shadow: none;
+}
+.th-echo .hero.compact { min-height: 150px; }
+.th-echo .hero h1 {
+  max-width: min(13ch, 100% - 40px); margin: 0; font-family: "Chakra Petch", "Noto Sans Thai", sans-serif; font-size: clamp(43px, max(8.6vw, min(13.4vw, 66px)), 136px); font-weight: 700; line-height: 1; letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; color: var(--white);
+}
+.th-echo .hero h1:lang(th) { line-height: 1.3; }
+.th-metal .hero h1 { color: transparent; }
+.th-metal .hero h1::selection { color: #fff; }
+.th-echo .hero p { margin: 14px 0 0; font-size: 17px; font-weight: 500; color: var(--white); }
+.th-echo .hero p.muted { margin-top: 2px; font: 16px/1.5 var(--mono); color: var(--grey); }
+.th-echo .status { width: fit-content; margin: 0 auto 24px; padding: 10px 20px; background: var(--ink); border: 1px solid var(--white); color: var(--white); font: 16px/1.6 var(--mono); text-shadow: none; }
+.th-echo .status:empty { display: none; }
+
+/* ---------- The photos: letters first, then line by line the real picture ---------- */
+.layout-spreads { --leaf: 8px; display: block; max-width: 1480px; padding: 0 var(--leaf) 40px; }
+.layout-spreads .spread { list-style: none; margin: 0 0 var(--leaf); }
+.layout-spreads .spread > ul { display: flex; gap: var(--leaf); margin: 0; padding: 0; list-style: none; }
+.layout-spreads .tile { flex: var(--r) 1 0; min-width: 0; background: #17171d; border-radius: 0; }
+@media (min-width: 801px) { .th-echo .contact.contact { padding-top: 330px; } .layout-spreads { --leaf: 14px; padding: 0 clamp(16px, 4vw, 56px) 60px; } }
+@media (max-width: 800px) { .th-echo .hero, .th-head { padding-left: 14px; padding-right: 14px; } }
+.layout-spreads .tile .open { isolation: isolate; overflow: hidden; }
+.layout-spreads .tile img { opacity: 0; transition: opacity .25s linear; }
+.layout-spreads .tile img.loaded { opacity: 1; }
+.layout-spreads .tile:hover img { transform: none; }
+.layout-spreads .tile .open::after { content: ""; position: absolute; inset: 0; background: var(--letters) 0 0 / 180px 192px; mix-blend-mode: multiply; }
+.layout-spreads .tile .open::before { content: ""; position: absolute; z-index: 1; inset: 0; border-top: 3px solid var(--cursor); opacity: 0; }
+.layout-spreads .spread.in .open::after { animation: th-decode .95s steps(18) var(--d, .12s) both; }
+.layout-spreads .spread.in .open::before { animation: th-line .95s steps(18) var(--d, .12s); }
+@keyframes th-decode { from { clip-path: inset(0); } to { clip-path: inset(100% 0 0); } }
+@keyframes th-line { from { opacity: 1; } to { opacity: 1; transform: translateY(100%); } }
+.layout-spreads .tile:nth-child(2) { --d: .26s; } .layout-spreads .tile:nth-child(3) { --d: .40s; }
+.layout-spreads .tile:nth-child(4) { --d: .54s; } .layout-spreads .tile:nth-child(n+5) { --d: .68s; }
+.layout-spreads .spread.seen .open::after, .layout-spreads .spread.seen .open::before { display: none; }
+@media (hover: hover) {
+  .layout-spreads .tile { transition: transform .35s var(--snap), box-shadow .35s var(--snap); }
+  .layout-spreads .tile:hover { z-index: 1; transform: translateY(-4px); box-shadow: -4px 0 0 #ff2f4e, 4px 0 0 #28c8ff, 0 18px 40px rgba(0, 0, 0, .7); }      /* the two colors a cheap lens splits light into */
+}
+.layout-spreads .tile .name { font: 14px var(--mono); padding: 26px 48px 10px 12px; color: #fff; background: linear-gradient(transparent, rgba(4, 4, 8, .82)); }
+.layout-spreads .tile .badge { background: rgba(4, 4, 8, .85); border-radius: 0; }
+.layout-spreads .tile .fav { right: 0; bottom: 0; width: 44px; height: 44px; background: none; color: #fff; opacity: 1; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .85)); }
+.layout-spreads .tile .fav.on { color: var(--cursor); }
+.layout-spreads .tile .fav svg { width: 23px; height: 23px; transition: transform .4s var(--snap); }
+.layout-spreads .tile .fav:active svg { transform: scale(.8); }
+@media (hover: hover) { .layout-spreads .tile .fav:not(.on) { opacity: 0; } .layout-spreads .tile:hover .fav, .layout-spreads .tile .fav:focus-visible { opacity: 1; } }
+
+/* right after the film: the small things come in */
+.th-enter .hero p { animation: th-type .5s steps(14) .15s backwards; } .th-enter .hero p + p { animation-delay: .45s; }
+@keyframes th-type { from { clip-path: inset(0 100% 0 0); } }
+.th-enter .topbar { animation: th-dock .8s var(--snap) .2s backwards; }
+.th-enter .th-head { animation: th-top .7s var(--snap) .1s backwards; }
+.th-enter .tile .fav { animation: th-fade .4s linear .3s backwards; }
+@keyframes th-dock { from { transform: translateY(110px); } }
+@keyframes th-top { from { transform: translateY(-80px); } }
+@keyframes th-fade { from { opacity: 0; } }
+.th-echo #gallery { overflow: hidden; }
+
+/* ---------- The end of the page: two tapes cross behind this ---------- */
+.th-echo .contact { padding: 262px 20px 190px; text-align: center; }
+.th-echo .contact p { margin: 0 0 18px; font-size: 24px; font-weight: 700; line-height: 1.5; color: var(--white); }
+.th-echo .contact .row { gap: 8px; }
+.th-echo .btn { min-height: 46px; padding: 11px 18px; border-radius: 0; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.th-echo .contact .btn { background: var(--ink); color: var(--white); border: 1px solid var(--white); }
+.th-echo .contact .btn:hover { background: var(--white); color: var(--ink); }
+.th-echo .contact .th-sign { margin: 56px 0 0; min-height: 26px; font: 17px/26px var(--mono); color: var(--grey); }
+.th-sign i { display: inline-block; width: 9px; height: 19px; margin-left: 5px; vertical-align: -3px; background: var(--cursor); box-shadow: 0 0 14px var(--cursor); animation: th-blink 1s steps(1) infinite; }
+@keyframes th-blink { 55% { opacity: 0; } }
+
+/* ---------- Photo viewer: the photo stands in the dark room, the room stays alive behind it ---------- */
+.th-echo .lightbox { background: #060609; }
+.th-echo:has(.lightbox:not([hidden])) .th-scene { z-index: 99; }
+.th-echo:has(> .th-scene) .lightbox { background: none; }
+.th-echo .lb-stage { z-index: 1; padding: 16px 84px 84px; }
+.th-echo .lb-top { top: auto; bottom: 0; height: calc(76px + env(safe-area-inset-bottom, 0px)); padding: 0 14px env(safe-area-inset-bottom, 0px); background: none; }
+.th-echo .lb-left, .th-echo .lb-right { gap: 8px; }
+.th-echo .lb-counter { margin-left: 10px; padding: 4px 8px; background: var(--ink); font: 16px var(--mono); color: #fff; }
+.th-echo .icon-btn { width: 48px; height: 48px; border-radius: 0; color: var(--white); }
+.th-echo .lightbox .icon-btn, .th-echo #lbClose, .th-echo .nav-btn { background: var(--ink); color: var(--white); border: 1px solid var(--white); }
+.th-echo .lightbox .icon-btn:hover, .th-echo #lbClose:hover, .th-echo .nav-btn:hover { background: var(--white); color: var(--ink); }
+.th-echo #lbFav.on { color: var(--cursor); }
+.th-echo .nav-btn { width: 52px; height: 52px; margin-top: -34px; border-radius: 0; }
+.lb-frame { position: relative; overflow: hidden; aspect-ratio: var(--r); width: min(100%, calc((100vh - 100px) * var(--r))); width: min(100%, calc((100dvh - 100px) * var(--r))); }
+.lb-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.lb-frame .low { filter: blur(3px); }
+.lb-frame img:not(.low) { transition: opacity .35s linear; }
+@media (max-width: 700px) { .th-echo .lb-stage { padding: 8px 0 84px; } }
+::view-transition-group(photo) { animation-duration: .45s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+::view-transition-old(photo), ::view-transition-new(photo) { height: 100%; width: 100%; object-fit: cover; }
+
+/* ---------- Windows: a terminal with a strip of tape on top ---------- */
+.th-echo .modal { background: rgba(2, 2, 6, .78); color: var(--white); animation: th-dim .2s linear; }
+@keyframes th-dim { from { background-color: transparent; } }
+.th-echo .modal-box {
+  border: 1px solid var(--white); border-radius: 0; color: var(--white); scrollbar-color: #565969 transparent; box-shadow: 0 30px 90px #000;
+  background: var(--hazard) 0 0 / 100% 8px no-repeat, #0d0d12; animation: th-open .5s steps(12);
+}
+@keyframes th-open { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+.th-echo .modal-box h2 { font-size: 25px; font-weight: 700; line-height: 1.35; letter-spacing: 0; }
+.th-echo .modal-box textarea { background: #000; color: var(--white); border-radius: 0; border-color: var(--line); font: 15px/1.6 var(--mono); }
+.th-echo .modal .btn { background: var(--panel-2); color: var(--white); }
+.th-echo .modal .btn:hover { background: #343645; }
+.th-echo .modal .btn.primary, .th-echo .dl-drive-btn { background: var(--white); color: var(--ink); font-weight: 700; }
+.th-echo .modal .btn.primary:hover { background: var(--cursor); }
+.th-echo .modal .btn.ghost { background: transparent; border: 1px solid #7b7e92; }
+.th-echo .modal .btn.small { min-height: 44px; }
+.th-echo .dl-drive-card { padding: 0; margin: 18px 0 8px; background: none; border: 0; box-shadow: none; text-align: left; }
+.th-echo .dl-drive-btn { min-height: 66px; border-radius: 0; animation: none; }
+.th-echo .dl-drive-how { color: var(--grey); font-size: 14px; }
+.th-echo .dl-choice { padding: 13px 20px; border-radius: 0; color: var(--ink); } .th-echo .dl-choice strong { font-weight: 700; }
+.th-echo .dl-choice:disabled { background: var(--panel-2); color: var(--grey); }
+.th-echo .dl-warn { background: #3a2500; color: #ffe08a; border-radius: 0; }
+
+/* ---------- Guide ---------- */
+.th-echo .guide-head { background: var(--hazard) 0 0 / 100% 8px no-repeat, #0d0d12; padding-top: 20px; } .th-echo .guide-head h2 { padding: 0; }
+.th-echo .guide .icon-btn:hover { background: var(--panel-2); }
+.th-echo .guide-list summary { font-size: 17px; font-weight: 500; }
+.th-echo .guide-list details[open] summary { font-weight: 700; color: var(--cursor); }
+.th-echo .g-body { font-size: 16px; color: #d6d8e4; }
+.th-echo .g-body li::marker { color: var(--cursor); font-weight: 700; }
+.th-echo .g-chip { background: var(--white); color: var(--ink); border-radius: 0; } .th-echo .g-chip.blue { background: var(--cursor); color: var(--ink); }
+
+/* ---------- First visit: the tips ---------- */
+.th-echo .tips {
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px)); padding: 24px 18px 12px; border: 1px solid var(--white); border-radius: 0; color: var(--white);
+  background: var(--hazard) 0 0 / 100% 8px no-repeat, #0d0d12; box-shadow: 0 16px 50px #000; animation: th-open .45s steps(9);
+}
+.th-echo .tips p { font-size: 18px; line-height: 1.6; color: var(--white); }
+.th-echo .tips-row .muted { color: var(--grey); font-family: var(--mono); }
+.th-echo .tips .btn { background: var(--panel-2); color: var(--white); border: 0; } .th-echo .tips .btn.primary { background: var(--white); color: var(--ink); font-weight: 700; } .th-echo .tips .btn.ghost { background: none; color: var(--grey); }
+.th-echo .tips .g-chip { height: 32px; min-width: 38px; font-size: 15px; } .th-echo .tips .g-chip svg { width: 18px; height: 18px; }
+.th-echo[data-tip="1"] .tile .fav { background: none; opacity: 1; }
+.th-echo[data-tip="1"] .tile .fav:not(.on) { outline: 0; color: var(--cursor); animation: th-beat 1.1s steps(2) infinite; }
+@keyframes th-beat { 50% { transform: scale(1.22); color: #fff; } }
+.th-echo[data-tip="2"] #btnDownloadAll, .th-echo[data-tip="3"] #btnSend { outline: 3px solid var(--cursor); outline-offset: 2px; }
+
+/* ---------- LINE / Instagram bar, keyboard focus ---------- */
+.th-echo .inapp { position: relative; z-index: 6; background: var(--cursor); color: var(--ink); }
+.th-echo .inapp .btn { min-height: 44px; border-color: var(--ink); color: var(--ink); } .th-echo .inapp .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.th-echo .inapp-x { color: var(--ink); }
+.th-echo .inapp:not([hidden]) ~ main .hero { padding-top: 40px; }
+.th-echo:has(.inapp:not([hidden])) .th-head { position: relative; }
+.th-echo :focus-visible { outline: 3px solid var(--cursor); outline-offset: 3px; }
+.th-echo .inapp :focus-visible { outline-color: var(--ink); }
+.th-echo .guide-list summary:focus-visible { outline-offset: -4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .th-echo *, .th-echo *::before, .th-echo *::after { animation: none !important; transition: none !important; }
+}

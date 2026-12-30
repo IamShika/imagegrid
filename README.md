@@ -7,7 +7,7 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 | Piece | Where | Secret? |
 |---|---|---|
-| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the themes. Ethereal: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2`. Beach Volleyball: `theme-beach.js`, `theme-beach.css`, `beach-sand.jpg`, `beach-bark.jpg` and the four `kanit-…woff2` files. Robin: `theme-robin.js`, `theme-robin.css` and the two `trirong-…woff2` files | GitHub Pages (public) | No secrets in these files |
+| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the themes. Ethereal: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2`. Beach Volleyball: `theme-beach.js`, `theme-beach.css`, `beach-sand.jpg`, `beach-bark.jpg` and the four `kanit-…woff2` files. Robin: `theme-robin.js`, `theme-robin.css` and the two `trirong-…woff2` files. Echo: `theme-echo.js`, `theme-echo.css`, the four `chakra-…woff2` files and `techmono-latin.woff2` | GitHub Pages (public) | No secrets in these files |
 | `worker.js`, your Google API key, your PIN, your saved galleries | Cloudflare (Worker + KV) | Key and PIN are stored as **secrets** inside Cloudflare, never in a file |
 
 **What your customer can do**
@@ -152,6 +152,15 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - **Smooth and sharp:** the open bouquets are painted once as a picture and then only sway, so the page costs the phone very little and stays sharp. Before the intro, a hidden rehearsal measures how many pixels this phone can draw 60 times a second. If a phone still can't keep up, it first draws 30 pictures a second, and only then fewer pixels. If a phone can't draw the flowers at all, it goes straight to the photos on a soft pearl background. Phones set to "reduce motion" get a still page without the intro.
 - To change it, open `theme-robin.js`: `BEAT` is the length of one beat, `TOUCH`, `BURST`, `PHOTOS` and `LENGTH` are counted in beats, `BOUQUET` is the list of flowers (place, size, how far open), `FIRST` is the list of falling drops, `SHORE` is how high the end of the lake sits in the picture, and `far` is how far the lens zooms in.
 - The letters are Trirong (titles) and Anuphan (the rest), both free, SIL Open Font License.
+
+**Echo** (theme 4)
+- **The idea:** a computer reads everything as text, also photos. So every photo is letters first, and then turns into the real picture. The world is black and white, and the only color is the orange cursor.
+- **Intro, 8.6 seconds:** a cursor types in a terminal and finds a locked gallery. A wall of letters stands on a grid floor, locked with chains and tape. The letters already show your customer's own photos. A small hooded figure made of letters walks up to it and carries the cursor like a lantern. The cursor runs along the chain, sits down on the lock and types `@echo on`. The lock opens, light leaks in, every letter flips over into a photo, and the title pours in as liquid chrome. The wall lands exactly where the real page is.
+- The photos of the first screen (at most 16) go through your Worker for this, one request each. If they are slow, the terminal waits up to 3 seconds and then starts with grey letters.
+- **The page:** new rows turn from letters into photos, line by line. The chain swings when you scroll. The figure stands on the first photo, and again at the end of the page. It looks at your mouse or finger, hops when a heart is tapped, and says something when it is tapped itself. The cursor flies to where you point, and a tap wakes up the letters around it. A tapped heart breaks into letters.
+- **Weak phones:** the same hidden rehearsal and stopwatch as Robin. If a phone can't draw it at all, it goes straight to the photos in a still dark room. Phones set to "reduce motion" get a still page without the intro.
+- To change it, open `theme-echo.js`: `WHO` is what the cursor answers to `whoami`, `WORD` is what it types on the lock, `SAY` is what the figure says (English and Thai), `CUT`, `TYPE`, `HIT` and `LAND` are the moments of the film in seconds, `ORANGE` is the color of the cursor, and the words on the tape are in `tapePicture`.
+- The letters are Chakra Petch (titles and text) and Share Tech Mono (terminal), both free, SIL Open Font License.
 
 When a new theme is added, only the website files change: `worker.js` accepts any theme name.
 

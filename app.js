@@ -16,7 +16,7 @@
   // ---------- Default look (you can change these in config.js under DEFAULTS) ----------
   const LAYOUTS = ['grid', 'square', 'column', 'oneup'];
   const VERSION = (document.currentScript && document.currentScript.src.match(/\?v=\w+$/) || [''])[0];   // from index.html, so browsers never mix old and new files
-  const THEMES = ['ethereal', 'beach', 'robin']; // Overdriven Themes. Each one lives in theme-NAME.js and theme-NAME.css
+  const THEMES = ['ethereal', 'beach', 'robin', 'echo']; // Overdriven Themes. Each one lives in theme-NAME.js and theme-NAME.css
   const D = Object.assign(
     { layout: 'grid', cols: 4, colsPhone: 2, gap: 6, dim: 50, blur: 0 },
     cfg.DEFAULTS || {}
@@ -323,6 +323,8 @@
       by: G.P.showBy ? G.by : '',
       skip: t('tip.skip'),
       photos: bookPhotos().map(address),
+      // Echo needs exactly the photos of the first screen: i = place on the page, w = how wide
+      tile: (i, w) => (!visible[i] ? null : bookCode && !isVideo(visible[i]) ? base() + '/page/' + bookCode + '/' + visible[i].id + '?w=' + w : thumb(visible[i], w)),
     });
   }
   // Once per visit: not again after a reload, and not inside LINE/Instagram, where the customer is about to leave
@@ -1466,7 +1468,7 @@
       $('bgHint').textContent = t(S.themeOn ? 'mk.bgHintTheme' : 'mk.bgHint', { n: S.photos.length });
       $('options').classList.toggle('themed', S.themeOn);    // style.css hides the choices a theme makes by itself
       $('themePick').hidden = !S.themeOn;
-      setText($('themeAbout'), { beach: 'mk.themeBeach', robin: 'mk.themeRobin' }[S.theme] || 'mk.themeEthereal');
+      setText($('themeAbout'), { beach: 'mk.themeBeach', robin: 'mk.themeRobin', echo: 'mk.themeEcho' }[S.theme] || 'mk.themeEthereal');
       $('rowC').hidden = S.layout === 'oneup';
       $('rowM').hidden = S.layout === 'oneup';
       document.querySelectorAll('#segLayout button').forEach((b) => b.classList.toggle('on', b.dataset.l === S.layout));
