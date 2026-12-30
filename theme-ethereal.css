@@ -26,7 +26,6 @@ html:has(.th-ethereal) {
 /* ---------- The two drawing layers ---------- */
 .th-back { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
 .th-front { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: 4; pointer-events: none; }
-.noscroll .th-front { z-index: 110; }                      /* over the photo viewer, for the petal of a tapped heart */
 .th-front.intro { z-index: 300; pointer-events: auto; }
 .th-lock { overflow: hidden; }
 .th-dark > :not(canvas):not(.th-skip) { visibility: hidden; }     /* nothing to tab into behind the book */
@@ -163,6 +162,9 @@ body:not(.th-dark) .layout-spreads .spread.in .tile img.loaded { opacity: 1; ani
 
 /* ---------- Photo viewer ---------- */
 .th-ethereal .lightbox { background: #0d1511; }
+/* The petals fall behind the big photo. Three layers: dark (now on the petal canvas), petals, and on top the viewer with the photo */
+.th-ethereal:has(.lightbox:not([hidden])) .th-front { z-index: 99; background: #0d1511; }
+.th-ethereal:has(> .th-front) .lightbox { background: none; }
 .th-ethereal .lb-top { top: auto; bottom: 0; height: calc(76px + env(safe-area-inset-bottom, 0px)); padding: 0 14px env(safe-area-inset-bottom, 0px); background: none; }
 .th-ethereal .lb-left, .th-ethereal .lb-right { gap: 8px; }
 .th-ethereal .lb-counter { margin-left: 10px; font-size: 16px; font-weight: 400; color: var(--cream); font-variant-numeric: tabular-nums; }

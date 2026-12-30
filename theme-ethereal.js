@@ -900,7 +900,7 @@
   let last = 0, clock = 20, lastScroll = 0, stillDone = false, drawnW = 0;
   let slow = 0, frames = 0, quality = 1, stuck = 0, lag = 0;
   let ground = [], groundKey = '';
-  let watcher = null, viewerClean = false;
+  let watcher = null;
 
   function size(canvas, scale) {
     const w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
@@ -925,14 +925,15 @@
     return ground;
   }
 
-  function drawFront(dt, w, h, scrolled, only) {
+  function drawFront(dt, w, h, scrolled, all) {
     const [fw, fh] = size(frontC, Math.min(window.devicePixelRatio || 1, 1.5));
     frontGl.bindFramebuffer(frontGl.FRAMEBUFFER, null); frontGl.viewport(0, 0, fw, fh);
     frontGl.clearColor(0, 0, 0, 0); frontGl.clear(frontGl.COLOR_BUFFER_BIT);
     if (calm) return;
-    if (!only) near.step(dt, w, h, scrolled);
-    else { const rest = near.list.filter((p) => !p.once), n = near.count; near.list = near.list.filter((p) => p.once); near.count = 0; near.step(dt, w, h, 0); near.count = n; frontPainter.begin(w, h, 1); frontPainter.list(near.list, w, h); near.list = rest.concat(near.list); return; }
-    frontPainter.begin(w, h, 1); frontPainter.list(near.list, w, h);
+    near.step(dt, w, h, scrolled);
+    frontPainter.begin(w, h, 1);
+    if (all) frontPainter.list(far.list, w, h);                         // in the viewer the back canvas is covered, so the far petals are drawn here
+    frontPainter.list(near.list, w, h);
   }
 
   // The intro: the scene at night, the book, and petals flying out of it
@@ -994,15 +995,15 @@
       if (bookTime < FALL - .2) return;                                 // the page behind is still completely covered
     }
 
-    // --- nothing to see behind a window: rest. In the photo viewer only a petal from a tapped heart moves
+    // --- nothing to see behind a window or the photo viewer: rest.
     if (document.hidden || !$('dlModal').hidden || !$('sendModal').hidden || !$('guide').hidden) { lastScroll = scrollY; return; }
+    // --- the photo viewer is open: petals keep falling, but behind the photo (theme-ethereal.css puts this canvas between the dark and the photo)
     if (!$('lightbox').hidden) {
       lastScroll = scrollY;
-      const some = near.list.some((p) => p.once);
-      if (some || !viewerClean) { drawFront(dt, cw, ch, 0, true); viewerClean = !some; }
+      if (!calm) { blow(clock, dt, 0); far.step(dt, cw, ch, 0); }
+      drawFront(dt, cw, ch, 0, true);
       return;
     }
-    viewerClean = false;
     if (calm && stillDone && lastScroll === scrollY && drawnW === cw) return;   // "reduce motion": one still picture
 
     // --- is this phone keeping up? If not, draw less
