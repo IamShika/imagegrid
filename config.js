@@ -9,7 +9,7 @@ window.SITE_CONFIG = {
 
   // Name shown under the gallery title, e.g. "by My Studio".
   // (You can also change it per gallery in the gallery maker.)
-  DEFAULT_STUDIO_NAME: "CreativeMiracles Co.",
+  DEFAULT_STUDIO_NAME: "M.I.R.A.C.L.E.S Co.",
 
   // ---------- How customers can contact you (all optional) ----------
   // Fill in what you use. Leave "" to hide one.
