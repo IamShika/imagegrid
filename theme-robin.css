@@ -1,0 +1,250 @@
+/* ============================================================
+   Overdriven Theme 3: ROBIN - the look
+   Mother-of-pearl: white that shifts between pink, lilac and ice blue. Tall thin letters, dark violet ink.
+   Everything starts with .th-robin, so the normal page is never touched.
+   ============================================================ */
+@font-face { font-family: Trirong; src: url(trirong-latin-200.woff2) format('woff2'); font-weight: 200; font-display: swap; }
+@font-face { font-family: Trirong; src: url(trirong-thai-200.woff2) format('woff2'); font-weight: 200; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: Anuphan; src: url(anuphan-latin.woff2) format('woff2'); font-weight: 100 700; font-display: swap; }
+@font-face { font-family: Anuphan; src: url(anuphan-thai.woff2) format('woff2'); font-weight: 100 700; font-display: swap; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+
+.th-robin {
+  --ink: #2a1f55; --ink-soft: #57498a; --orchid: #6d3cb4; --orchid-deep: #542a94; --rose: #c2338f;
+  --shell: linear-gradient(112deg, #ffd9f1, #dccfff 30%, #c9e6ff 55%, #f3dcff 78%, #ffe0f0);      /* the pearl edge of buttons, photos and windows */
+  --bg: #fff; --panel: #fdfbff; --panel-2: #efe8fc; --line: #d9cdf0; --text: var(--ink); --muted: var(--ink-soft);
+  --accent: var(--orchid); --accent-hover: var(--orchid-deep); --accent-text: var(--orchid); --heart: var(--rose);
+  --float: cubic-bezier(.16, 1, .3, 1); --beat: .4644s;                 /* one beat of the song */
+  color: var(--ink); font-family: Anuphan, "Noto Sans Thai", -apple-system, sans-serif; font-size: 16px; accent-color: var(--orchid); caret-color: var(--orchid);
+}
+.th-robin ::selection { background: #e3d2ff; color: var(--ink); }
+html:has(.th-robin) {
+  scrollbar-color: #b9a4de #f1ebfb;
+  /* the still morning: seen before the drawing starts, and on phones that can't draw it */
+  background: #eadff6 radial-gradient(90% 60% at 60% 0, #fff 0, #f7ecfc 34%, transparent 70%) fixed;
+}
+html:has(.th-dark.th-robin) { background: #05030f; }
+.th-robin button, .th-robin input, .th-robin textarea, .th-robin select { font-family: inherit; }
+
+/* ---------- The drawing, and the feathers in front of the photos ---------- */
+.th-scene { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; }
+.th-scene.intro { z-index: 300; pointer-events: auto; }
+.th-lock { overflow: hidden; }
+.th-dark > :not(canvas):not(.th-skip) { visibility: hidden; }     /* nothing to tab into behind the film */
+.th-skip {
+  position: fixed; z-index: 310; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  min-width: 72px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: rgba(20, 12, 46, .55); cursor: pointer; color: #fff; font-size: 15px;
+}
+.th-skip:hover { background: rgba(20, 12, 46, .8); }
+.th-fall { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: 4; overflow: hidden; pointer-events: none; }
+.th-fall i { position: absolute; top: 0; width: var(--big); aspect-ratio: 4; animation: th-sink var(--long) linear var(--late) infinite; }
+.th-fall b, .th-plume { display: block; background: var(--plume) center / contain no-repeat; }
+.th-fall b { width: 100%; height: 100%; filter: blur(var(--soft)) drop-shadow(0 3px 5px rgba(90, 60, 160, .28)); animation: th-rock var(--sway) ease-in-out infinite alternate; }
+@keyframes th-sink { from { transform: translateY(-14vh); } to { transform: translateY(114vh); } }
+@keyframes th-rock { from { transform: translateX(-34px) rotate(-38deg) scaleY(.75); } to { transform: translateX(34px) rotate(32deg) scaleY(1.1); } }
+.th-plume { position: fixed; z-index: 120; top: 0; left: 0; width: var(--big); aspect-ratio: 4; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(90, 60, 160, .35)); }
+.th-ring { position: fixed; z-index: 119; width: 150px; height: 150px; margin: -75px 0 0 -75px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(140, 108, 214, .55), inset 0 0 14px rgba(255, 255, 255, .5); pointer-events: none; }
+.lightbox .th-plume, .lightbox .th-ring { z-index: 0; }
+
+/* ---------- Top of the page: the studio and the language ---------- */
+.th-head {
+  position: absolute; z-index: 5; top: 0; left: 0; right: 0; padding: 14px max(clamp(14px, 4vw, 56px), calc((100% - 1480px) / 2 + 56px));
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.th-robin .brand, .th-robin .lang, .th-robin .topbar { background: linear-gradient(#fff, #fff) padding-box, var(--shell) border-box; border: 2px solid transparent; }
+.th-robin .brand { display: block; margin: 0; padding: 0 15px; font-size: 14px; font-weight: 500; line-height: 38px; letter-spacing: 0; color: var(--ink); border-radius: 21px; }
+.th-robin .lang { padding: 0 11px; font-size: 14px; border-radius: 21px; }
+.th-robin .lang button { min-height: 38px; padding: 0 5px; color: var(--ink); }
+.th-robin .lang button.on { color: var(--orchid); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
+.th-robin .lang .sep { color: var(--line); }
+
+/* ---------- The dock: all buttons within reach of the thumb ---------- */
+.th-robin .topbar {
+  position: fixed; z-index: 40; top: auto; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: max-content; max-width: calc(100vw - 20px); height: 60px; margin: 0 auto; padding: 0 7px; border-radius: 30px; box-shadow: 0 12px 34px rgba(74, 44, 140, .34); backdrop-filter: none;
+}
+.th-robin .bar-right { width: auto; gap: 4px; }
+.th-robin .actions { gap: 4px; }
+.th-robin .actions[hidden] + .help { display: none; }
+.th-robin .topbar:not(.has-actions) { display: none; }
+.th-robin .pill { height: 44px; min-width: 44px; padding: 0 14px; justify-content: center; background: none; color: var(--ink); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; border-radius: 22px; }
+.th-robin .pill:hover { background: var(--panel-2); }
+.th-robin .pill.primary { order: 3; background: linear-gradient(105deg, #7f45c4, #5b3bb8 60%, #4a55c0); color: #fff; font-weight: 600; padding: 0 22px; }
+.th-robin .pill.primary:hover { background: linear-gradient(105deg, #6a35ab, #4b2f9f 60%, #3c46a8); }
+.th-robin .pill.active { background: var(--ink); color: #fff; }
+.th-robin .pill.active .heart-icon path { fill: #ff9fd6; stroke: #ff9fd6; }
+.th-robin .pill svg { width: 20px; height: 20px; } .th-robin .help svg { width: 23px; height: 23px; }
+.th-robin .heart-icon path { stroke-width: 1.7; }
+.th-robin #favCount { display: inline-block; }
+.th-robin .pill, .th-robin .btn, .th-robin .icon-btn { transition: background .25s, color .25s, transform .35s var(--float); }
+.th-robin .pill:active, .th-robin .btn:active, .th-robin .icon-btn:active { transform: scale(.95); }
+@media (hover: hover) {
+  .th-robin .pill svg { transition: transform .5s var(--float); }
+  .th-robin #btnFavFilter:hover svg { transform: scale(1.18); }
+  .th-robin #btnDownloadAll:hover svg { transform: translateY(3px); }
+  .th-robin #btnSend:hover svg { transform: translate(3px, -3px) rotate(6deg); }
+  .th-robin #btnHelp:hover svg { transform: rotate(14deg); }
+}
+@media (max-width: 520px) { .th-robin .pill:not(.primary) .lbl { display: none; } }
+
+/* ---------- Title: tall, thin letters, and one line written through them ---------- */
+.th-robin .hero {
+  position: relative; max-width: 1480px; min-height: min(64vh, 640px); margin: 0 auto; padding: 120px clamp(16px, 4vw, 56px) 46px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; text-align: left; text-shadow: none;
+}
+.th-robin .hero.compact { min-height: 200px; }
+.th-robin .hero h1 {
+  position: relative; z-index: 1; max-width: 11ch; margin: 0 0 0 -.04em; font-family: Trirong, "Noto Serif Thai", serif; font-size: clamp(50px, 9.4vw, 122px); font-weight: 200; line-height: 1.12; letter-spacing: -.01em; text-transform: uppercase; color: var(--ink); overflow-wrap: anywhere;
+  text-shadow: 0 0 22px rgba(255, 255, 255, .95), 0 0 6px rgba(255, 255, 255, .8);
+}
+.th-robin .hero h1:lang(th) { line-height: 1.42; }
+.th-robin .hero p { position: relative; z-index: 1; margin: 12px 0 0; font-size: 17px; font-weight: 400; color: var(--ink); text-shadow: 0 0 12px #fff, 0 0 4px #fff; }
+.th-robin .hero p.muted { margin-top: 2px; font-size: 15px; color: var(--ink-soft); }
+.th-line { position: absolute; left: clamp(-10px, 1vw, 20px); bottom: 74px; width: min(620px, 112%); pointer-events: none; }
+.th-line svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 0 5px rgba(255, 255, 255, .9)); }
+.th-line path { stroke-dasharray: 1; }
+.th-robin .hero.compact .th-line, .th-robin .hero h1[hidden] ~ .th-line { display: none; }
+.th-robin .status { width: fit-content; margin: 0 auto 24px; padding: 10px 24px; background: #fff; border-radius: 24px; color: var(--ink); font-size: 16px; line-height: 1.6; text-shadow: none; }
+.th-robin .status:empty { display: none; }
+
+/* ---------- The photos: every photo in its own shape, with a thin pearl edge ---------- */
+.layout-spreads { --leaf: 8px; display: block; max-width: 1480px; padding: 0 var(--leaf) 60px; }
+.layout-spreads .spread { list-style: none; margin: 0 0 var(--leaf); }
+.layout-spreads .spread > ul { display: flex; gap: var(--leaf); margin: 0; padding: 0; list-style: none; }
+.layout-spreads .tile { flex: var(--r) 1 0; min-width: 0; background: #f3ecfd; border-radius: 3px; box-shadow: 0 14px 34px rgba(74, 44, 140, .28); transition: transform 1.3s var(--float), box-shadow .6s var(--float), opacity .8s ease-out; }
+.layout-spreads .tile::after { content: ""; position: absolute; z-index: -1; inset: -2px; border-radius: 5px; background: var(--shell); background-size: 220% 100%; animation: th-shell 14s ease-in-out infinite alternate; }
+@keyframes th-shell { to { background-position: 100% 0; } }
+.layout-spreads .tile { isolation: isolate; overflow: visible; }
+.layout-spreads .tile .open, .layout-spreads .tile img { border-radius: 3px; }
+@media (min-width: 801px) {
+  .layout-spreads { --leaf: 24px; padding: 0 clamp(16px, 4vw, 56px) 90px; }
+  .layout-spreads .tile::after { inset: -4px; border-radius: 6px; }
+  /* computers have room to breathe: some rows are shorter and sit to one side. On phones every row is full width with the same small gap */
+  .layout-spreads .lean-left { margin: calc(var(--leaf) * 2.2) 24% calc(var(--leaf) * 3) 0; }
+  .layout-spreads .lean-right { margin: calc(var(--leaf) * 2.2) 0 calc(var(--leaf) * 3) 24%; }
+}
+@media (max-width: 800px) { .th-robin .hero, .th-head { padding-left: 16px; padding-right: 16px; } }
+/* a new row floats up like something very light, one photo after the other */
+.layout-spreads .tile:nth-child(2) { --d: .1s; } .layout-spreads .tile:nth-child(3) { --d: .2s; }
+.layout-spreads .tile:nth-child(4) { --d: .3s; } .layout-spreads .tile:nth-child(n+5) { --d: .4s; }
+.layout-spreads .spread:not(.in) .tile { opacity: 0; transform: translateY(80px) rotate(3deg) scale(.96); }
+.layout-spreads .spread:nth-child(even):not(.in) .tile { transform: translateY(80px) rotate(-3deg) scale(.96); }
+.layout-spreads .spread.in .tile { transition-delay: var(--d, 0s), 0s, var(--d, 0s); }
+.layout-spreads .tile img { opacity: 0; transition: opacity .6s ease-out; }
+.layout-spreads .tile img.loaded { opacity: 1; }
+@media (hover: hover) { .layout-spreads .spread.in .tile:hover { transform: translateY(-6px); box-shadow: 0 24px 44px rgba(74, 44, 140, .34); transition-delay: 0s; } }
+.layout-spreads .tile .name { font-size: 13px; padding: 26px 48px 10px 12px; color: #fff; background: linear-gradient(transparent, rgba(24, 14, 54, .74)); border-radius: 0 0 3px 3px; }
+.layout-spreads .tile .badge { background: rgba(24, 14, 54, .80); }
+.layout-spreads .tile .fav { right: 0; bottom: 0; width: 44px; height: 44px; background: none; color: #fff; opacity: 1; filter: drop-shadow(0 1px 3px rgba(20, 8, 40, .7)); }
+.layout-spreads .tile .fav.on { color: #ff7cc4; }
+.layout-spreads .tile .fav svg { width: 23px; height: 23px; transition: transform .5s var(--float); }
+.layout-spreads .tile .fav:active svg { transform: scale(.8); }
+@media (hover: hover) { .layout-spreads .tile .fav:not(.on) { opacity: 0; } .layout-spreads .tile:hover .fav, .layout-spreads .tile .fav:focus-visible { opacity: 1; } }
+
+/* after the film: photos float in from below (numbers come from theme-robin.js), the line is written, the letters appear out of light */
+.th-enter .tile.dealt { z-index: 1; animation: th-land 1.9s var(--float) var(--dd) backwards; }
+@keyframes th-land { from { opacity: 0; transform: translate3d(var(--dx), 72vh, 0) rotate(var(--dr)) scale(.8); } 30% { opacity: 1; } }
+.th-enter .hero h1 { animation: th-dawn 1.5s var(--float) backwards; }
+.th-enter .hero p { animation: th-dawn 1.3s var(--float) calc(var(--beat) * 1.5) backwards; } .th-enter .hero p + p { animation-delay: calc(var(--beat) * 2); }
+@keyframes th-dawn { from { opacity: 0; filter: blur(14px) brightness(2.2); letter-spacing: .16em; } }
+.th-enter .th-line path { animation: th-write 1.7s cubic-bezier(.5, 0, .2, 1) var(--beat) backwards; }
+@keyframes th-write { from { stroke-dashoffset: 1; } }
+.th-enter .topbar { animation: th-dock 1.1s var(--float) calc(var(--beat) * 2) backwards; }
+.th-enter .th-head { animation: th-top 1s var(--float) var(--beat) backwards; }
+@keyframes th-dock { from { transform: translateY(110px); } }
+@keyframes th-top { from { transform: translateY(-80px); } }
+.th-robin #gallery { overflow: hidden; }                 /* floating photos must not make the page wider */
+
+/* ---------- The end of the page: two more bouquets open here ---------- */
+.th-robin .contact { padding: 56px 20px calc(44vh + 60px); text-align: center; }
+.th-robin .contact p { margin: 0 0 18px; font-family: Trirong, "Noto Serif Thai", serif; font-size: 26px; font-weight: 200; line-height: 1.5; color: var(--ink); text-shadow: 0 0 14px #fff, 0 0 4px #fff; }
+.th-robin .contact .row { gap: 10px; }
+.th-robin .btn { min-height: 46px; padding: 11px 20px; border-radius: 23px; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.th-robin .contact .btn { background: linear-gradient(#fff, #fff) padding-box, var(--shell) border-box; color: var(--ink); border: 2px solid transparent; }
+.th-robin .contact .btn:hover { background: linear-gradient(var(--panel-2), var(--panel-2)) padding-box, var(--shell) border-box; }
+
+/* ---------- Photo viewer: the quiet dark from the start of the film. Feathers keep falling behind the photo ---------- */
+.th-robin .lightbox { background: #0a0718; }
+.th-robin:has(.lightbox:not([hidden])) .th-fall { z-index: 99; background: #0a0718; }
+.th-robin:has(> .th-fall) .lightbox { background: none; }
+.th-robin .lb-stage { z-index: 1; padding: 16px 84px 84px; }
+.th-robin .lb-top { top: auto; bottom: 0; height: calc(76px + env(safe-area-inset-bottom, 0px)); padding: 0 14px env(safe-area-inset-bottom, 0px); background: none; }
+.th-robin .lb-left, .th-robin .lb-right { gap: 8px; }
+.th-robin .lb-counter { margin-left: 10px; font-size: 16px; font-weight: 400; color: #fff; font-variant-numeric: tabular-nums; }
+.th-robin .icon-btn { width: 48px; height: 48px; border-radius: 50%; color: var(--ink); }
+.th-robin .lightbox .icon-btn, .th-robin #lbClose, .th-robin .nav-btn { background: linear-gradient(#fff, #fff) padding-box, var(--shell) border-box; color: var(--ink); border: 2px solid transparent; }
+.th-robin .lightbox .icon-btn:hover, .th-robin .nav-btn:hover { background: linear-gradient(#e9ddff, #e9ddff) padding-box, var(--shell) border-box; }
+.th-robin .nav-btn { width: 52px; height: 52px; margin-top: -34px; border-radius: 50%; }
+.lb-frame { position: relative; overflow: hidden; aspect-ratio: var(--r); width: min(100%, calc((100vh - 100px) * var(--r))); width: min(100%, calc((100dvh - 100px) * var(--r))); }
+.lb-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.lb-frame .low { filter: blur(3px); }
+.lb-frame img:not(.low) { transition: opacity .6s ease-out; }
+@media (max-width: 700px) { .th-robin .lb-stage { padding: 8px 0 84px; } }
+::view-transition-group(photo) { animation-duration: .55s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+::view-transition-old(photo), ::view-transition-new(photo) { height: 100%; width: 100%; object-fit: cover; }
+
+/* ---------- Windows: a letter with a feather in the corner ---------- */
+.th-robin .modal { background: rgba(28, 16, 66, .62); color: var(--ink); animation: th-fade .35s ease-out; }
+@keyframes th-fade { from { background-color: transparent; } }
+.th-robin .modal-box {
+  position: relative; border: 3px solid transparent; border-radius: 6px; color: var(--ink); scrollbar-color: #c3b0e6 transparent; box-shadow: 0 30px 80px rgba(24, 10, 60, .5);
+  background: linear-gradient(#fdfbff, #fdfbff) padding-box, var(--shell) border-box; animation: th-open .8s var(--float);
+}
+@keyframes th-open { from { opacity: 0; transform: translateY(46px) scale(.96) rotate(1.5deg); filter: brightness(1.6); } }
+.th-robin .modal-box > * { animation: th-rise .7s var(--float) .14s backwards; }
+.th-robin .modal-box > :nth-child(2) { animation-delay: .2s; } .th-robin .modal-box > :nth-child(3) { animation-delay: .26s; } .th-robin .modal-box > :nth-child(n+4) { animation-delay: .32s; }
+@keyframes th-rise { from { opacity: 0; transform: translateY(14px); } }
+.th-robin .modal-box h2 { padding-right: 96px; font-family: Trirong, "Noto Serif Thai", serif; font-size: 30px; font-weight: 200; line-height: 1.35; letter-spacing: 0; }
+.th-robin .modal-box:not(.guide *)::after { content: ""; position: absolute; top: 14px; right: 10px; width: 104px; aspect-ratio: 4; background: var(--plume) center / contain no-repeat; transform: rotate(-24deg); filter: drop-shadow(0 3px 4px rgba(90, 60, 160, .3)); pointer-events: none; }
+.th-robin .modal-box textarea { background: #f6f1fe; color: var(--ink); font: 14px/1.6 Anuphan, "Noto Sans Thai", sans-serif; }
+.th-robin .modal .btn { background: var(--panel-2); color: var(--ink); }
+.th-robin .modal .btn:hover { background: #dfd1f7; }
+.th-robin .modal .btn.primary, .th-robin .dl-drive-btn { background: var(--orchid); color: #fff; font-weight: 600; }
+.th-robin .modal .btn.primary:hover { background: var(--orchid-deep); }
+.th-robin .modal .btn.ghost { background: transparent; border: 1px solid #a995d0; }
+.th-robin .modal .btn.small { min-height: 44px; }
+.th-robin .dl-drive-card { padding: 0; margin: 18px 0 8px; background: none; border: 0; box-shadow: none; text-align: left; }
+.th-robin .dl-drive-btn { min-height: 66px; border-radius: 33px; animation: none; }
+.th-robin .dl-drive-how { color: var(--ink-soft); font-size: 14px; }
+.th-robin .dl-choice { padding: 13px 26px; border-radius: 36px; color: #fff; } .th-robin .dl-choice strong { font-weight: 600; }
+.th-robin .dl-choice:disabled { background: var(--panel-2); color: var(--ink-soft); }
+.th-robin .dl-warn { background: #ffe1ee; color: #6a1545; }
+
+/* ---------- Guide ---------- */
+.th-robin .guide-head { background: #fdfbff; } .th-robin .guide-head h2 { padding: 0; }
+.th-robin .guide .icon-btn:hover { background: var(--panel-2); }
+.th-robin .guide-list summary { font-size: 17px; font-weight: 400; }
+.th-robin .guide-list details[open] summary { font-weight: 600; color: var(--orchid); }
+.th-robin .g-body { font-size: 16px; color: #3d3170; }
+.th-robin .g-body li::marker { color: var(--orchid); font-weight: 600; }
+.th-robin .guide details[open] .g-body { animation: th-rise .5s var(--float); }
+.th-robin .g-chip { background: var(--ink); color: #fff; } .th-robin .g-chip.blue { background: var(--orchid); color: #fff; }
+
+/* ---------- First visit: the tips ---------- */
+.th-robin .tips {
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px)); padding: 18px 20px 12px; border: 3px solid transparent; border-radius: 6px; color: var(--ink);
+  background: linear-gradient(#fdfbff, #fdfbff) padding-box, var(--shell) border-box; box-shadow: 0 16px 44px rgba(40, 20, 90, .42); animation: th-tip .8s var(--float);
+}
+@keyframes th-tip { from { opacity: 0; transform: translate(-50%, 34px) rotate(2deg); } }
+.th-robin .tips p { font-size: 18px; line-height: 1.6; color: var(--ink); }
+.th-robin .tips-row .muted { color: var(--ink-soft); }
+.th-robin .tips .btn { background: var(--panel-2); color: var(--ink); border: 0; } .th-robin .tips .btn.primary { background: var(--orchid); color: #fff; font-weight: 600; } .th-robin .tips .btn.ghost { background: none; color: var(--ink-soft); }
+.th-robin .tips .g-chip { height: 32px; min-width: 38px; font-size: 15px; } .th-robin .tips .g-chip svg { width: 18px; height: 18px; }
+.th-robin[data-tip="1"] .tile .fav { background: none; opacity: 1; }
+.th-robin[data-tip="1"] .tile .fav:not(.on) { outline: 0; color: #fff; animation: th-beat calc(var(--beat) * 4) ease-in-out infinite; }
+@keyframes th-beat { 50% { transform: scale(1.25); color: #ffb8e2; } }
+.th-robin[data-tip="2"] #btnDownloadAll, .th-robin[data-tip="3"] #btnSend { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* ---------- LINE / Instagram bar, keyboard focus ---------- */
+.th-robin .inapp { position: relative; z-index: 6; background: var(--ink); color: #fff; }
+.th-robin .inapp .btn { min-height: 44px; border-color: #fff; color: #fff; } .th-robin .inapp .btn.primary { background: #fff; color: var(--ink); border-color: #fff; }
+.th-robin .inapp-x { color: #fff; }
+.th-robin .inapp:not([hidden]) ~ main .hero { padding-top: 40px; }
+.th-robin:has(.inapp:not([hidden])) .th-head { position: relative; }
+.th-robin :focus-visible { outline: 3px solid var(--orchid); outline-offset: 3px; }
+.th-robin .lightbox :focus-visible, .th-robin .inapp :focus-visible { outline-color: #e6c8ff; }
+.th-robin .guide-list summary:focus-visible { outline-offset: -4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .th-robin *, .th-robin *::before, .th-robin *::after { animation: none !important; transition: none !important; }
+  .layout-spreads .spread .tile { opacity: 1 !important; transform: none !important; }
+}

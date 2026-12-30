@@ -7,7 +7,7 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 | Piece | Where | Secret? |
 |---|---|---|
-| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the themes. Ethereal: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2`. Beach Volleyball: `theme-beach.js`, `theme-beach.css`, `beach-sand.jpg`, `beach-bark.jpg` and the four `kanit-…woff2` files | GitHub Pages (public) | No secrets in these files |
+| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the themes. Ethereal: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2`. Beach Volleyball: `theme-beach.js`, `theme-beach.css`, `beach-sand.jpg`, `beach-bark.jpg` and the four `kanit-…woff2` files. Robin: `theme-robin.js`, `theme-robin.css` and the two `trirong-…woff2` files | GitHub Pages (public) | No secrets in these files |
 | `worker.js`, your Google API key, your PIN, your saved galleries | Cloudflare (Worker + KV) | Key and PIN are stored as **secrets** inside Cloudflare, never in a file |
 
 **What your customer can do**
@@ -142,7 +142,18 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - To change the beach, open `theme-beach.js`: `LENGTH`, `CUT`, `DOLLY` and `PHOTOS` are the times in seconds, `life(s, flat)` draws the boats and everything around them, and `isle(...)` in the sky part draws one island each.
 - The letters are Kanit (free, SIL Open Font License). The sand and palm bark are made from the texture packs `sand_03` and `palm_bark`, made smaller for phones.
 
-Theme 3 is shown as "coming soon". When a new theme needs it, only the website files change: `worker.js` now accepts any theme name.
+**Robin** (theme 3)
+- **Intro, 8 seconds:** the camera lies on a dark lake, with the lens almost touching the water. Drops fall on the beat, splash, and send out rings. A white feather comes down while the lens slowly zooms in on it. It touches the water, the drops hang in the air, everything holds its breath. Then the light breaks through, the lens snaps open wide, and feathers and water rush up past you. Pearl flowers open, silk ribbons sweep in, the title appears, a thin line is written through it, and the photos float in.
+- Every moment sits on the beat of the song that inspired it (129 beats a minute). No music is played, because the song is copyrighted. The theme takes the feeling of the song only: it shows no game character, logo or artwork.
+- Everything is drawn live by the phone's graphics chip. There is no video file, and the intro uses none of your Worker requests.
+- **The page:** flowers and ribbons stay in the corners at the top, feathers fall slowly in front of the photos, and two more bouquets open at the end of the page. When a photo is open, the feathers fall behind it.
+- **Water on the page:** now and then a drop falls behind the photos and rings run out from it. Touching or clicking anywhere makes a ring too, also on the dark lake during the intro. Dew lies on the petals.
+- **Small extra:** a tapped heart makes two rings of water and lets three feathers fly up.
+- **Weak phones** get fewer pixels and fewer feathers. If a phone can't draw the flowers at all, it goes straight to the photos on a soft pearl background. Phones set to "reduce motion" get a still page without the intro.
+- To change it, open `theme-robin.js`: `BEAT` is the length of one beat, `TOUCH`, `BURST`, `PHOTOS` and `LENGTH` are counted in beats, `BOUQUET` is the list of flowers (place, size, how far open), `FIRST` is the list of falling drops, `SHORE` is how high the end of the lake sits in the picture, and `far` is how far the lens zooms in.
+- The letters are Trirong (titles) and Anuphan (the rest), both free, SIL Open Font License.
+
+When a new theme is added, only the website files change: `worker.js` accepts any theme name.
 
 ## The customer guide
 
