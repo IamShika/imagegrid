@@ -22,7 +22,7 @@ const FIELDS =
 
 const CODE_CHARS = 'abcdefghijkmnpqrstuvwxyz23456789';     // no confusing letters (l, o, 0, 1)
 const LAYOUTS = ['grid', 'square', 'column', 'oneup'];
-const THEMES = ['ethereal'];                               // Overdriven Themes the website has
+const THEME_RE = /^[a-z]{3,20}$/;                           // an Overdriven Theme's name. The website knows which ones exist
 const ID_RE = /^[A-Za-z0-9_-]{10,100}$/;                    // Drive folder / file ids
 const CODE_RE = /^[a-z0-9]{6,16}$/;
 const PICK_ID_RE = /^[a-z0-9]{10,20}$/;                     // a customer's "picks id" (random, made by the website)
@@ -420,7 +420,7 @@ function cleanSettings(s) {
     f: s.f,
     t: str(s.t, 80), by: str(s.by, 60), d: str(s.d, 140),
     st: bool(s.st, true), sa: bool(s.sa, true), dl: bool(s.dl, true),
-    th: THEMES.includes(s.th) ? s.th : '',
+    th: THEME_RE.test(s.th || '') ? s.th : '',
     l: LAYOUTS.includes(s.l) ? s.l : 'grid',
     c: int(s.c, 4, 1, 8), m: int(s.m, 2, 1, 4), g: int(s.g, 6, 0, 24),
     bg, dim: int(s.dim, 50, 0, 90), bl: int(s.bl, 0, 0, 20),

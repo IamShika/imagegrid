@@ -7,7 +7,7 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 | Piece | Where | Secret? |
 |---|---|---|
-| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the theme: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2` | GitHub Pages (public) | No secrets in these files |
+| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the themes. Ethereal: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2`. Beach Volleyball: `theme-beach.js`, `theme-beach.css`, `beach-sand.jpg`, `beach-bark.jpg` and the four `kanit-…woff2` files | GitHub Pages (public) | No secrets in these files |
 | `worker.js`, your Google API key, your PIN, your saved galleries | Cloudflare (Worker + KV) | Key and PIN are stored as **secrets** inside Cloudflare, never in a file |
 
 **What your customer can do**
@@ -63,7 +63,7 @@ The names in Cloudflare's menus change from time to time, so they may look a lit
 
 1. Open `config.js` and check `WORKER_URL` is your Worker address. Fill in your studio name, Instagram, LINE and email.
 2. Create a **Public** repository (e.g. `gallery`).
-3. Upload `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, `README.md`, the two `theme-ethereal` files, the two `ethereal` pictures and the two `anuphan` font files, then **Commit changes**. Do not upload `worker.js`.
+3. Upload `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, `README.md`, all `theme-…` files, the `ethereal-…` and `beach-…` pictures and all `.woff2` font files, then **Commit changes**. Do not upload `worker.js`.
 4. **Settings → Pages → Branch: `main` / `(root)` → Save.**
 5. After a minute your site is live at `https://YOURNAME.github.io/gallery/`.
 
@@ -132,7 +132,16 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - The look is inspired by the mood of the song. No music is played, because the song is copyrighted.
 - The letters are Anuphan (free, SIL Open Font License). The leather and paper are made from the texture packs `Leather031` and `Paper002`, made smaller for phones.
 
-Themes 2 and 3 are shown as "coming soon".
+**Beach Volleyball** (theme 2)
+- **Intro, 7 seconds:** one camera visits three spots of the same beach. First the shore from above, with the gallery's name written in the sand until a wave washes over it. Then a long 55 mm lens under the palm trees, with a black wind chime out of focus in front. Then the camera glides down to the ball by the net, and the photos slide in.
+- Everything is drawn live by the phone's graphics chip. There is no video file, and the intro uses none of your Worker requests.
+- **The page:** photos lie on the sand like prints. Scrolling down looks at the sand with moving leaf shadows, and at the end of the page the sea comes in.
+- **Small extras:** a tapped heart serves a small ball into the Favorites button. Tapping the big ball makes it jump.
+- **Weak phones** get fewer pixels and no light rays. If a phone can't draw the beach at all, it goes straight to the photos. Phones set to "reduce motion" get a still beach without the intro.
+- To change the beach, open `theme-beach.js`: `LENGTH`, `CUT`, `DOLLY` and `PHOTOS` are the times in seconds, and `isle(...)` in the sky part draws one island each.
+- The letters are Kanit (free, SIL Open Font License). The sand and palm bark are made from the texture packs `sand_03` and `palm_bark`, made smaller for phones.
+
+Theme 3 is shown as "coming soon". When a new theme needs it, only the website files change: `worker.js` now accepts any theme name.
 
 ## The customer guide
 

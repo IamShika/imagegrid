@@ -15,7 +15,7 @@
 
   // ---------- Default look (you can change these in config.js under DEFAULTS) ----------
   const LAYOUTS = ['grid', 'square', 'column', 'oneup'];
-  const THEMES = ['ethereal'];      // Overdriven Themes. Each one lives in theme-NAME.js and theme-NAME.css
+  const THEMES = ['ethereal', 'beach']; // Overdriven Themes. Each one lives in theme-NAME.js and theme-NAME.css
   const D = Object.assign(
     { layout: 'grid', cols: 4, colsPhone: 2, gap: 6, dim: 50, blur: 0 },
     cfg.DEFAULTS || {}
@@ -1464,6 +1464,7 @@
       $('bgHint').textContent = t(S.themeOn ? 'mk.bgHintTheme' : 'mk.bgHint', { n: S.photos.length });
       $('options').classList.toggle('themed', S.themeOn);    // style.css hides the choices a theme makes by itself
       $('themePick').hidden = !S.themeOn;
+      setText($('themeAbout'), S.theme === 'beach' ? 'mk.themeBeach' : 'mk.themeEthereal');
       $('rowC').hidden = S.layout === 'oneup';
       $('rowM').hidden = S.layout === 'oneup';
       document.querySelectorAll('#segLayout button').forEach((b) => b.classList.toggle('on', b.dataset.l === S.layout));
