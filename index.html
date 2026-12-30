@@ -261,7 +261,7 @@
       <div class="row">
         <button id="btnCopyList" class="btn primary" type="button" data-i18n="send.copy">Copy list</button>
         <button id="btnDownloadList" class="btn" type="button" data-i18n="send.txt">Download .txt</button>
-        <button id="btnSendZip" class="btn" type="button" data-i18n="send.dl" hidden>Download my favorites (zip)</button>
+        <button id="btnSendDl" class="btn" type="button" data-i18n="send.dl" hidden>Download my favorites</button>
         <button id="btnKeepPicks" class="btn" type="button" data-i18n="send.keep" hidden>Copy link to keep my picks in another browser</button>
         <button id="btnCloseSend" class="btn ghost" type="button" data-i18n="close">Close</button>
       </div>
@@ -270,10 +270,10 @@
     </div>
   </div>
 
-  <!-- DOWNLOAD (popup): big Google Drive button first, zip of favorites below -->
+  <!-- DOWNLOAD (popup): my favorites or all photos, every photo as its own file -->
   <div id="dlModal" class="modal" hidden>
     <div class="modal-box">
-      <h2 data-i18n="dl.zipTitle">Download photos</h2>
+      <h2 data-i18n="dl.title">Download photos</h2>
       <div class="dl-warn" id="dlInApp" hidden>
         <span data-i18n="inapp.dl">Downloads do not work inside this app. Open the page in your browser first.</span>
         <div class="row">
@@ -282,9 +282,34 @@
         </div>
       </div>
 
-      <!-- Main way: Google Drive packs everything for the customer -->
-      <div class="dl-drive-card" id="dlDriveCard">
-        <span class="dl-badge" data-i18n="dl.best">Best for all photos</span>
+      <div id="dlNew">
+        <div class="dl-choices">
+          <button id="btnDlFavs" class="dl-choice" type="button"><strong data-i18n="dl.favs">My favorites</strong><span></span></button>
+          <button id="btnDlAll" class="dl-choice" type="button"><strong data-i18n="dl.all">All photos</strong><span></span></button>
+        </div>
+        <label class="check dl-videos" id="dlVideosWrap" hidden>
+          <input type="checkbox" id="dlVideos" checked> <span data-i18n="dl.videos">Include videos</span>
+        </label>
+        <p class="dl-hint" id="dlHint"></p>
+        <p class="dl-hint" id="dlBig" data-i18n="dl.big" hidden>That is a lot for a phone. All photos are easier on a computer.</p>
+
+        <div class="dl-job" id="dlJob" hidden>
+          <div class="dl-bar"><i id="dlBar"></i></div>
+          <p class="dl-state" id="dlState" role="status"></p>
+          <p class="dl-where" id="dlWhere" hidden></p>
+          <p class="dl-warn" id="dlWarn" hidden></p>
+          <div class="row">
+            <button id="btnDlSave" class="btn primary" type="button"></button>
+            <button id="btnDlNext" class="btn" type="button" data-i18n="dl.next">Next photos</button>
+            <button id="btnDlAgain" class="btn primary" type="button" data-i18n="dl.again">Try again</button>
+            <button id="btnDlCancel" class="btn" type="button" data-i18n="dl.cancel">Cancel</button>
+          </div>
+        </div>
+        <p class="dl-hint"><a id="dlDriveLink" class="dl-drive" target="_blank" rel="noopener" data-i18n="dl.drive">Open the folder in Google Drive instead</a></p>
+      </div>
+
+      <!-- Old long links can only open Google Drive -->
+      <div class="dl-drive-card" id="dlDriveCard" hidden>
         <a id="btnOpenDrive" class="dl-drive-btn" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span data-i18n="dl.driveBtn">Download all from Google Drive</span>
@@ -292,26 +317,9 @@
         <p class="dl-drive-how" data-i18n="dl.driveHow">Google Drive opens in a new tab. Tap the folder name at the top, then Download.</p>
       </div>
 
-      <!-- Extra: zip of only the photos the customer picked (made on their own device) -->
-      <div id="dlNew" class="dl-fav" hidden>
-        <h3 data-i18n="dl.favTitle">Only want your favorites?</h3>
-        <p class="muted small" data-i18n="dl.favIntro">Get just the photos you picked in one zip file.</p>
-        <label class="check dl-videos" id="dlVideosWrap" hidden>
-          <input type="checkbox" id="dlVideos" checked> <span data-i18n="dl.videos">Include videos</span>
-        </label>
-        <p class="muted dl-summary" id="dlSummary"></p>
-        <p class="muted small" id="dlPartsNote" hidden data-i18n="dl.partsNote"></p>
-        <ul class="dl-parts" id="dlParts"></ul>
-        <div class="row" id="dlAllRow" hidden>
-          <button id="btnDlAllParts" class="btn" type="button"></button>
-        </div>
-        <p class="dl-warn" id="dlWarn" role="status" hidden></p>
-        <p class="muted small" data-i18n="dl.tip">Keep this window open until the zip is saved.</p>
-      </div>
-
       <div class="row">
         <button id="btnCloseDl" class="btn ghost" type="button" data-i18n="close">Close</button>
-        <button id="btnDlHelp" class="btn ghost" type="button" data-i18n="g.howall">How do I download everything?</button>
+        <button id="btnDlHelp" class="btn ghost" type="button" data-i18n="g.howall">Where do my photos go?</button>
       </div>
     </div>
   </div>
@@ -341,7 +349,6 @@
 
   <script src="config.js"></script>
   <script src="lang.js"></script>
-  <script src="zip.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

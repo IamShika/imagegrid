@@ -1,5 +1,4 @@
-# [Drive Gallery](https://iamshika.github.io/imagegrid/)
-# [Scatter](https://iamshika.github.io/imagegrid/scatter-collage.html)
+# Drive Gallery
 
 A website that shows the photos and videos from a Google Drive folder in a dark grid (like Adobe Lightroom's share pages). Your files stay in Google Drive, so there is nothing else to pay for.
 
@@ -7,13 +6,13 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 | Piece | Where | Secret? |
 |---|---|---|
-| The website: `index.html`, `style.css`, `lang.js`, `zip.js`, `app.js`, `config.js`, and the theme: `theme-ethereal.js`, `theme-ethereal.css`, `anuphan-latin.woff2`, `anuphan-thai.woff2` | GitHub Pages (public) | No secrets in these files |
+| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the theme: `theme-ethereal.js`, `theme-ethereal.css`, `anuphan-latin.woff2`, `anuphan-thai.woff2` | GitHub Pages (public) | No secrets in these files |
 | `worker.js`, your Google API key, your PIN, your saved galleries | Cloudflare (Worker + KV) | Key and PIN are stored as **secrets** inside Cloudflare, never in a file |
 
 **What your customer can do**
 - See all photos in a grid (or Square / Column / One-up), click one to view it big, flip with arrow keys or swipe
 - Tap the ♡ on the photos they like, then press **Send my picks** to copy the list or open your Instagram, LINE or email
-- Tap **Download all** for a big Google Drive download button, or get a **zip of just their favorites** (also under **Send my picks**)
+- Download **all photos** or **only their favorites**, every photo as its own file (no zip)
 - Switch between **ENG | TH** (Thai is shown first for Thai visitors)
 
 **What you can do** (in the gallery maker, protected by your PIN)
@@ -61,7 +60,7 @@ The names in Cloudflare's menus change from time to time, so they may look a lit
 
 1. Open `config.js` and check `WORKER_URL` is your Worker address. Fill in your studio name, Instagram, LINE and email.
 2. Create a **Public** repository (e.g. `gallery`).
-3. Upload `index.html`, `style.css`, `lang.js`, `zip.js`, `app.js`, `config.js`, `README.md`, the two `theme-ethereal` files and the two `anuphan` font files, then **Commit changes**. Do not upload `worker.js`.
+3. Upload `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, `README.md`, the two `theme-ethereal` files and the two `anuphan` font files, then **Commit changes**. Do not upload `worker.js`.
 4. **Settings → Pages → Branch: `main` / `(root)` → Save.**
 5. After a minute your site is live at `https://YOURNAME.github.io/gallery/`.
 
@@ -81,14 +80,21 @@ Right-click the customer's folder → **Share** → **General access: Anyone wit
 
 ## Downloading photos
 
-- **Download all** opens a window with a big blue **Download all from Google Drive** button. It opens your Drive folder in a new tab. The customer taps the folder name at the top, then **Download**, and Google makes the zip files itself. This is the way to get **all** photos, even thousands. Nothing goes through Cloudflare, so there is no load on your Worker.
-- Below it, **Only want your favorites?** makes one zip of just the photos the customer picked ♡. It is made on the customer's own phone or computer; your Worker only passes each photo along (it never zips anything).
-  - It works for up to 100 favorites. To change that, add this line to `config.js`: `ZIP_MAX_FAVORITES: 100,` (any number up to 500). Use `ZIP_MAX_FAVORITES: 0,` to turn the favorites zip off completely, so only the Drive button is left.
-  - Favorites over about 150 MB are split into parts. Change that with `DOWNLOAD_PART_MB: 150,` (between 20 and 1000).
-  - The zip holds the **original files**, so it can be big. The window shows the size first. A file over 1 GB is left out.
-  - If a photo fails it is retried 3 times, then the zip is saved without it and **Try again** fetches only the missing ones.
-  - Each photo is one Worker request (the free plan has 100,000 a day).
-- Old long links and the maker's preview only show the Drive button.
+The download button opens a window with two choices: **My favorites** and **All photos**. There is no zip. Every photo is saved as its own original file.
+
+| Device | What the customer does | Where the photos go |
+|---|---|---|
+| **Computer** | Chooses **Allow** when the browser asks about downloading multiple files | Downloads folder |
+| **Android** | The same | Gallery or Photos app (Download album), and the Files app |
+| **iPhone, iPad** | Taps **Save**, then **Save Images**, for each group of 10 | Photos app |
+
+- When it's done, the window says where to find the photos.
+- iPhones get groups of 10 because Safari can't save many files after one tap.
+- A photo that fails is tried 3 times. Then the window names it and shows **Try again**.
+- The page must stay open while downloading. The screen is kept on where the browser allows it. **Cancel** stops it.
+- If a customer chose **Block** by mistake, the photos don't arrive. In Chrome they can fix it in the site settings (the icon left of the address), under Automatic downloads.
+- **Daily limits:** each photo is one Worker request and one storage read. Cloudflare's free plan allows 100,000 of each per day. A 2,800-photo gallery uses 2,800 for each customer who downloads everything. Google can also pause downloads for a while when very many are made.
+- The window still has a small link to the Google Drive folder. Old long links only have that.
 - If you turn **download buttons off** for a gallery, all download buttons disappear and the Worker refuses file requests for that gallery.
 
 ## LINE, Instagram and Facebook's own browsers
@@ -188,6 +194,6 @@ Themes 2 and 3 are shown as "coming soon".
 | "Drive API is not turned on" | Enable **Google Drive API** in your Google Cloud project |
 | "Folder not found" / "This folder is private" | Share the folder as **Anyone with the link → Viewer** |
 | "This link is outdated" | It's an old long link. Make a new one in the gallery maker |
-| Zip says "Something went wrong" or a photo can't be added | Check the internet and press **Try again**. If it keeps happening, make sure the Worker has the newest `worker.js` and that the folder is still shared as "Anyone with the link" |
+| A photo could not be downloaded | Check the internet and press **Try again**. If it keeps happening, make sure the Worker has the newest `worker.js` and that the folder is still shared as "Anyone with the link" |
 | "Gallery not found" | The code is wrong, or the gallery was deleted |
 | LINE shows no banner picture | Open `https://YOUR-WORKER/img/CODE` in a browser. If it shows the picture, LINE may have cached an old preview. If not, tell me what you see |

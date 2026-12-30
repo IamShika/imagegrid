@@ -427,7 +427,6 @@
     renderStatus();
     if (!theme) setupBackground();
     $('btnDownloadAll').hidden = !(G.P.allowDl && cfg.SHOW_DOWNLOAD_ALL !== false && G.folderId);
-    $('btnDlHelp').hidden = isPreview;
     setActions(true);
     updateFavCount();
     if (files || !prev || prev.P.layout !== G.P.layout) renderGrid(); else applyLayout();
@@ -882,29 +881,24 @@
   }
 
   // ============================================================
-  //  DOWNLOAD AS ZIP  ("Download all" and "Download my favorites")
+  //  DOWNLOADS: "My favorites" or "All photos". No zip, every photo is its own file.
   //
-  //  How it works, in simple words:
-  //   - For each photo we ask your Worker for the original file (one request per photo).
-  //   - We pack the photos into a .zip right here on the customer's phone/computer (zip.js).
-  //   - Big galleries are cut into several smaller zips ("parts") so a phone doesn't run out of memory.
-  //   - The customer never has to touch Google Drive.
+  //  Computers and Android: the photos are saved one after another, like pressing the download arrow many times.
+  //                         The browser asks once if this site may download several files.
+  //  iPhone and iPad:       Safari can't do that, so the photos go to the share sheet in groups ("Save 10 Images").
+  //  Each photo is one request to your Worker.
   // ============================================================
-  const PART_BYTES = clamp(cfg.DOWNLOAD_PART_MB, 150, 20, 1000) * 1024 * 1024;  // size of one zip (config.js: DOWNLOAD_PART_MB)
-  const MAX_FILE_BYTES = 1024 * 1024 * 1024;     // a single file over 1 GB is left out of the zip
-  const PARALLEL = 4;                            // photos fetched at the same time
   const TRIES = 3;                               // attempts for each photo
-
-  let dlMode = 'old';        // 'new' = zip in the browser, 'old' = open Google Drive
-  let dlScope = 'all';       // 'all' | 'favs'
-  let dlVideos = true;       // include videos?
-  let dlParts = [];          // the planned zip files
-  let dlSkipped = [];        // files too big for a zip
-  let dlBusy = false;        // is a part being made right now?
-  let dlCtrl = null;         // lets the Cancel button stop the downloads
-  let dlCache = new Map();   // photos already fetched (so "Try again" only fetches what failed)
+  const BIG_FILE = 200 * 1024 * 1024;            // long videos go straight to the disk instead of through memory
+  const GROUP = 10, GROUP_BYTES = 100 * 1024 * 1024;   // iPhone: photos per tap
+  const apple = isIos || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);      // new iPads say they are a Mac
+  const useShare = (() => {
+    try { return apple && navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }); } catch (_) { return false; }
+  })();
+  let job = null;                                // the download that is running (or just finished)
 
   const fileBytes = (f) => Number(f.size) || 0;
+  const bytesOf = (files) => files.reduce((n, f) => n + fileBytes(f), 0);
   function fmtSize(n) {
     if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
     if (n < 1024 * 1024 * 1024) return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
@@ -920,158 +914,87 @@
     const p = files.length - v;
     return [p ? photosText(p) : '', v ? videosText(v) : ''].filter(Boolean).join(', ');
   }
+  const whereText = () => t(useShare ? 'dl.where.ios' : apple ? 'dl.where.files' : isAndroid ? 'dl.where.android' : 'dl.where.pc');
 
-  // Can this gallery make zips? (not in old links or in the maker's preview)
-  // Zip is only for a customer's FAVORITES (a few photos). Everything else goes through Google Drive.
-  // config.js: ZIP_MAX_FAVORITES (default 100). 0 = turn the zip off completely.
-  const ZIP_MAX_FAV = clamp(cfg.ZIP_MAX_FAVORITES, 100, 0, 500);
-  const zipAllowed = () => !!(G && G.code && G.folderId && G.P.allowDl && ZIP_MAX_FAV > 0);
-
-  // Decide which photos go into which zip
-  function planParts() {
-    const pool = items.filter((f) => favs.has(f.id) && (dlVideos || !isVideo(f)));
-    if (items.filter((f) => favs.has(f.id)).length > ZIP_MAX_FAV) { dlParts = []; dlSkipped = []; return; }
-    dlSkipped = pool.filter((f) => fileBytes(f) > MAX_FILE_BYTES);
-    const files = pool.filter((f) => fileBytes(f) <= MAX_FILE_BYTES);
-    dlParts = [];
-    let cur = null;
-    files.forEach((f) => {
-      if (!cur || (cur.files.length && cur.bytes + fileBytes(f) > PART_BYTES)) {
-        cur = { files: [], bytes: 0, state: 'idle', done: 0, doneBytes: 0, failed: [] };
-        dlParts.push(cur);
-      }
-      cur.files.push(f);
-      cur.bytes += fileBytes(f);
-    });
-  }
+  // Old long links have no code, so they can only open Google Drive
+  const canDownload = () => !!(G && G.code && G.P.allowDl);
+  const working = () => !!job && (job.state === 'busy' || job.state === 'ready');
+  const chosen = (scope) => items.filter((f) => (scope === 'all' || favs.has(f.id)) && ($('dlVideos').checked || !isVideo(f)));
 
   function openDownload() {
     if (!G) return;
-    // The Google Drive button is always the main thing in the popup
-    $('dlDriveCard').hidden = !G.folderId;
-    $('btnOpenDrive').href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(G.folderId || '');
-    dlMode = zipAllowed() ? 'new' : 'old';
-    if (dlMode === 'new') {
-      dlScope = 'favs';
-      dlVideos = true;
-      $('dlVideos').checked = true;
-      dlCache = new Map();
-      planParts();
-    }
+    if (!working()) job = null;
+    ['btnOpenDrive', 'dlDriveLink'].forEach((id) => { $(id).href = 'https://drive.google.com/drive/folders/' + encodeURIComponent(G.folderId || ''); });
     renderDl();
     $('dlModal').hidden = false;
   }
   function closeDownload() {
-    if (dlCtrl) dlCtrl.abort();                 // closing the window stops the downloading
-    dlCache = new Map();
+    if (working()) stopJob('cancelled');         // closing the window stops the downloading
     $('dlModal').hidden = true;
   }
 
-  // Draw the popup from the current plan
   function renderDl() {
-    $('dlNew').hidden = dlMode !== 'new';
-    if (dlMode !== 'new') return;
+    const show = canDownload() || isPreview;
+    $('dlNew').hidden = !show;
+    $('dlDriveCard').hidden = show;
+    if (!show) return;
 
-    const favCount = items.filter((f) => favs.has(f.id)).length;
-    const scopeItems = items.filter((f) => favs.has(f.id));
-    $('dlVideosWrap').hidden = !scopeItems.some(isVideo);
-    $('dlVideos').disabled = dlBusy;
-
-    const all = dlParts.reduce((a, p) => a.concat(p.files), []);
-    const total = dlParts.reduce((n, p) => n + p.bytes, 0);
-    if (!favCount) $('dlSummary').textContent = t('dl.noFavs');
-    else if (favCount > ZIP_MAX_FAV) $('dlSummary').textContent = t('dl.favTooMany', { n: favCount, max: ZIP_MAX_FAV });
-    else $('dlSummary').textContent = all.length ? t('dl.summary', { what: whatText(all), size: fmtSize(total) }) : '';
-    $('dlPartsNote').hidden = dlParts.length < 2;
-
-    const list = $('dlParts');
-    list.innerHTML = '';
-    dlParts.forEach((p, i) => {
-      const li = document.createElement('li');
-      li.className = 'dl-part';
-      const top = document.createElement('div'); top.className = 'dl-part-top';
-      const info = document.createElement('div');
-      if (dlParts.length > 1) {
-        const nm = document.createElement('div'); nm.className = 'dl-part-name';
-        nm.textContent = t('dl.part', { i: i + 1, n: dlParts.length });
-        const inf = document.createElement('div'); inf.className = 'dl-part-info';
-        inf.textContent = t('dl.partInfo', { what: whatText(p.files), size: fmtSize(p.bytes) });
-        info.append(nm, inf);
-      }
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.addEventListener('click', () => (p.state === 'busy' || p.state === 'packing' ? dlCtrl && dlCtrl.abort() : startPart(p)));
-      const btns = document.createElement('div'); btns.className = 'dl-part-btns'; btns.append(btn);
-      top.append(info, btns);
-      const bar = document.createElement('div'); bar.className = 'dl-bar'; bar.append(document.createElement('i'));
-      const st = document.createElement('div'); st.className = 'dl-state'; st.setAttribute('role', 'status');
-      li.append(top, bar, st);
-      list.appendChild(li);
-      p.el = { li, btn, bar, st };
-      updatePart(p);
+    $('dlVideosWrap').hidden = !items.some(isVideo);
+    $('dlVideos').disabled = working();
+    $('btnDlHelp').hidden = isPreview || working();        // opening the guide closes this window, which would stop the download
+    [['btnDlFavs', 'favs'], ['btnDlAll', 'all']].forEach(([id, scope]) => {
+      const files = chosen(scope);
+      $(id).disabled = !files.length || working() || isPreview || inApp;
+      $(id).querySelector('span').textContent = files.length ? t('dl.summary', { what: whatText(files), size: fmtSize(bytesOf(files)) })
+        : scope === 'favs' ? t('dl.noFavs') : '';
     });
-
-    const left = dlParts.filter((p) => p.state !== 'done').length;
-    $('dlAllRow').hidden = dlParts.length < 2;
-    $('btnDlAllParts').textContent = t('dl.goAll', { n: left || dlParts.length });
-    $('btnDlAllParts').disabled = dlBusy || !left;
-    updateWarn();
+    $('dlHint').textContent = t(useShare ? 'dl.hint.ios' : 'dl.hint');
+    $('dlBig').hidden = !((apple || isAndroid) && bytesOf(chosen('all')) > 2 * 1024 * 1024 * 1024);
+    renderJob();
   }
 
-  // Refresh one part's button, progress bar and text (cheap, called often)
-  function updatePart(p) {
-    if (!p.el) return;
-    const busy = p.state === 'busy' || p.state === 'packing';
-    const single = dlParts.length === 1;
-    const label = busy ? 'dl.cancel'
-      : p.state === 'partial' || p.state === 'failed' ? 'dl.again'
-      : single ? 'dl.go' : 'dl.goPart';
-    p.el.btn.textContent = t(label);
-    p.el.btn.className = 'btn small' + (!busy && p.state !== 'done' && p.state !== 'partial' && p.state !== 'failed' ? ' primary' : '');
-    p.el.btn.disabled = dlBusy && !busy;
-    const pct = p.state === 'done' || p.state === 'partial' || p.state === 'packing' ? 100
-      : p.bytes ? Math.min(100, Math.round((p.doneBytes / p.bytes) * 100))
-      : Math.round((p.done / Math.max(1, p.files.length)) * 100);
-    p.el.bar.firstChild.style.width = pct + '%';
-    p.el.bar.hidden = p.state === 'idle' || p.state === 'cancelled';
-    let msg = '';
-    if (p.state === 'busy') msg = t('dl.busy', { done: p.done, total: p.files.length });
-    else if (p.state === 'packing') msg = t('dl.packing');
-    else if (p.state === 'done' || p.state === 'partial') msg = t('dl.done');
-    else if (p.state === 'cancelled') msg = t('dl.cancelled');
-    else if (p.state === 'failed') msg = t('dl.error');
-    p.el.st.textContent = msg;
-    p.el.st.classList.toggle('ok', p.state === 'done');
-    p.el.st.hidden = !msg;
-  }
-
-  // Messages about photos that could not be added
-  function updateWarn() {
-    const lines = [];
-    const failed = dlParts.reduce((a, p) => a.concat(p.state === 'partial' ? p.failed : []), []);
-    if (failed.length) lines.push(t('dl.failed', { n: failed.length, names: namesText(failed) }));
-    if (dlSkipped.length) lines.push(t('dl.skipped', { n: dlSkipped.length, names: namesText(dlSkipped.map((f) => f.name)) }));
-    $('dlWarn').textContent = lines.join('\n');
-    $('dlWarn').hidden = !lines.length;
+  // The progress part of the window
+  function renderJob() {
+    const j = job;
+    $('dlJob').hidden = !j;
+    if (!j) return;
+    const total = j.files.length;
+    $('dlBar').style.width = Math.round((j.done / total) * 100) + '%';
+    const saved = total - j.failed.length;
+    $('dlState').textContent =
+        j.state === 'busy' ? t('dl.busy', { done: j.done, total })
+      : j.state === 'ready' ? t('dl.ready', { from: j.done + 1, to: j.done + j.group.length, total })
+      : j.state === 'cancelled' ? t('dl.cancelled')
+      : saved ? t('dl.done', { what: whatText(j.files.filter((f) => !j.failed.includes(f))) }) : t('dl.error');
+    $('dlWhere').hidden = !(j.state === 'done' && saved);
+    $('dlWhere').textContent = whereText();
+    $('btnDlSave').hidden = j.state !== 'ready';
+    $('btnDlSave').textContent = t('dl.save', { n: j.group.length });
+    $('btnDlNext').hidden = !(j.state === 'ready' && j.shared);
+    $('btnDlCancel').hidden = !working();
+    $('btnDlAgain').hidden = !(j.state === 'done' && j.failed.length);
+    $('dlWarn').hidden = !(j.state === 'done' && j.failed.length);
+    $('dlWarn').textContent = t('dl.failed', { n: j.failed.length, names: namesText(j.failed.map((f) => f.name)) });
   }
 
   const wait = (ms, signal) => new Promise((resolve) => {
     const id = setTimeout(resolve, ms);
     signal.addEventListener('abort', () => { clearTimeout(id); resolve(); }, { once: true });
   });
+  const fileUrl = (f) => base() + '/file/' + encodeURIComponent(G.code) + '/' + encodeURIComponent(f.id);
 
-  // Get ONE original photo from the Worker, check it arrived whole, and fingerprint it
+  // Get ONE original photo from the Worker and check it arrived whole
   async function fetchFile(f, signal) {
     let lastErr;
     for (let attempt = 0; attempt < TRIES; attempt++) {
       if (signal.aborted) throw new Error('cancelled');
       try {
-        const res = await fetch(base() + '/file/' + encodeURIComponent(G.code) + '/' + encodeURIComponent(f.id), { signal });
+        const res = await fetch(fileUrl(f), { signal });
         if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
         const blob = await res.blob();
         const want = fileBytes(f);
         if (want && blob.size !== want) throw new Error('incomplete');      // cut off half-way: try again
-        return { blob, crc: await window.ZipMaker.crc32Blob(blob) };
+        return blob;
       } catch (e) {
         lastErr = e;
         if (signal.aborted || e.status === 404 || e.status === 403 && attempt > 0) break;
@@ -1090,86 +1013,111 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5 * 60 * 1000);
   }
-
-  function zipName(i) {
-    // Plain English letters only in the zip's own name: some browsers turn Thai/accented names into "download" with no .zip
-    const title = ((G && G.title) || '').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'gallery';
-    return title + '-' + (dlScope === 'favs' ? 'favorites' : 'photos') + (dlParts.length > 1 ? '-part-' + (i + 1) + '-of-' + dlParts.length : '') + '.zip';
+  // A long video: let the browser download it by itself (in a hidden frame, so the page stays open)
+  function saveDirect(f) {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.src = fileUrl(f) + '?dl=1';
+    document.body.appendChild(frame);
   }
 
-  // Make ONE zip: fetch its photos (a few at a time), pack them, save the file
-  async function makePart(p, i, signal) {
-    const Z = window.ZipMaker;
-    p.state = 'busy'; p.done = 0; p.doneBytes = 0; p.failed = [];
-    updatePart(p);
+  function startJob(files) {
+    if (!files.length || working()) return;
+    const j = { files, next: 0, done: 0, failed: [], group: [], shared: false, state: 'busy', ctrl: new AbortController(), lock: null };
+    job = j;
+    // Keep the screen on: a sleeping phone stops downloading
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { if (working() && job === j) j.lock = l; else l.release(); }).catch(() => {});
+    renderDl();
+    $('dlJob').scrollIntoView({ block: 'nearest' });
+    if (useShare) nextGroup(j); else saveAll(j);
+  }
+  function stopJob(state) {
+    const j = job;
+    j.state = state;
+    if (state === 'cancelled') j.ctrl.abort();
+    if (j.lock) { j.lock.release().catch(() => {}); j.lock = null; }
+    j.group = [];
+    renderDl();
+  }
 
-    const got = new Array(p.files.length);
-    let next = 0;
+  // Computers and Android: three photos are fetched at a time and saved with a small pause in between
+  async function saveAll(j) {
+    const { signal } = j.ctrl;
+    let turn = Promise.resolve();
     const runner = async () => {
-      while (!signal.aborted) {
-        const k = next++;
-        if (k >= p.files.length) return;
-        const f = p.files[k];
+      while (!signal.aborted && j.next < j.files.length) {
+        const f = j.files[j.next++];
         try {
-          got[k] = dlCache.get(f.id) || (await fetchFile(f, signal));
-          dlCache.set(f.id, got[k]);
-        } catch (e) {
-          if (signal.aborted) return;
-          p.failed.push(f.name);
+          const blob = fileBytes(f) > BIG_FILE ? null : await fetchFile(f, signal);
+          turn = turn.then(() => {
+            if (signal.aborted) return;
+            if (blob) saveFile(blob, f.name); else saveDirect(f);
+            return wait(300, signal);
+          });
+          await turn;
+        } catch (_) {
+          if (!signal.aborted) j.failed.push(f);
         }
-        p.done++; p.doneBytes += fileBytes(f);
-        updatePart(p);
+        if (signal.aborted) return;
+        j.done++;
+        renderJob();
       }
     };
-    await Promise.all(Array.from({ length: Math.min(PARALLEL, p.files.length) }, runner));
-
-    if (signal.aborted) { p.state = 'cancelled'; return; }
-    if (!got.some(Boolean)) { p.state = 'failed'; return; }
-
-    p.state = 'packing'; updatePart(p);
-    await new Promise((r) => setTimeout(r, 30));                  // let the screen update first
-    const taken = new Set();
-    const entries = [];
-    p.files.forEach((f, k) => {
-      if (got[k]) entries.push({ name: Z.uniqueName(Z.safeName(f.name, f.id), taken), blob: got[k].blob, crc: got[k].crc });
-    });
-    saveFile(Z.build(entries), zipName(i));
-    p.state = p.failed.length ? 'partial' : 'done';
-    if (!p.failed.length) p.files.forEach((f) => dlCache.delete(f.id));   // free the memory
+    await Promise.all([runner(), runner(), runner()]);
+    if (!signal.aborted) stopJob('done');
   }
 
-  // Run one or several parts, one after another
-  async function runParts(list) {
-    if (dlBusy) return;
-    dlBusy = true;
-    dlCtrl = new AbortController();
-    const signal = dlCtrl.signal;
-    renderDl();
-    try {
-      for (const p of list) {
-        if (signal.aborted) break;
-        await makePart(p, dlParts.indexOf(p), signal);
-        updatePart(p);
-      }
-    } catch (e) {
-      list.forEach((p) => { if (p.state === 'busy' || p.state === 'packing') p.state = 'failed'; });
+  // iPhone and iPad: get the next group ready, then wait for a tap (Safari only opens the share sheet after a tap)
+  async function nextGroup(j) {
+    const { signal } = j.ctrl;
+    j.state = 'busy'; j.group = []; j.shared = false;
+    renderJob();
+    const plan = [];
+    let bytes = 0;
+    while (j.next < j.files.length && plan.length < GROUP && (!plan.length || bytes + fileBytes(j.files[j.next]) <= GROUP_BYTES)) {
+      bytes += fileBytes(j.files[j.next]);
+      plan.push(j.files[j.next++]);
     }
-    dlBusy = false;
-    dlCtrl = null;
-    if (!$('dlModal').hidden) renderDl();
+    if (!plan.length) { stopJob('done'); return; }
+    const got = await Promise.all(plan.map(async (f) => {
+      if (fileBytes(f) > BIG_FILE) { saveDirect(f); return null; }
+      try { return new File([await fetchFile(f, signal)], f.name, { type: f.mimeType }); }
+      catch (_) { if (!signal.aborted) j.failed.push(f); return null; }
+    }));
+    if (signal.aborted) return;
+    j.group = got.filter(Boolean);
+    j.done += plan.length - j.group.length;
+    if (!j.group.length) { nextGroup(j); return; }
+    j.state = 'ready';
+    renderJob();
   }
-  const startPart = (p) => runParts([p]);
+  async function shareGroup() {
+    const j = job, group = j.group;
+    const finished = () => { if (job === j && j.group === group && j.state === 'ready') { j.done += group.length; nextGroup(j); } };
+    j.shared = true;                                       // some iPhones never report back, so "Next" is offered too
+    setTimeout(renderJob, 1500);
+    try {
+      if (!navigator.canShare({ files: group })) throw new Error('type');
+      await navigator.share({ files: group });
+      finished();
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;             // closed the sheet: the button is still there
+      group.forEach((f) => saveFile(f, f.name));            // a kind of file the sheet doesn't take: normal downloads
+      finished();
+    }
+  }
 
   $('btnDownloadAll').addEventListener('click', openDownload);
-  $('btnSendZip').addEventListener('click', () => { $('sendModal').hidden = true; openDownload(); });
-  $('btnDlAllParts').addEventListener('click', () => runParts(dlParts.filter((p) => p.state !== 'done')));
-  $('dlVideos').addEventListener('change', (e) => {
-    if (dlBusy) return;
-    dlVideos = e.target.checked;
-    planParts(); renderDl();
-  });
+  $('btnSendDl').addEventListener('click', () => { $('sendModal').hidden = true; openDownload(); if (!inApp) startJob(chosen('favs')); });
+  $('btnDlFavs').addEventListener('click', () => startJob(chosen('favs')));
+  $('btnDlAll').addEventListener('click', () => startJob(chosen('all')));
+  $('btnDlSave').addEventListener('click', shareGroup);
+  $('btnDlNext').addEventListener('click', () => { job.done += job.group.length; nextGroup(job); });
+  $('btnDlCancel').addEventListener('click', () => stopJob('cancelled'));
+  $('btnDlAgain').addEventListener('click', () => { const again = job.failed; job = null; startJob(again); });
+  $('dlVideos').addEventListener('change', renderDl);
   $('btnCloseDl').addEventListener('click', closeDownload);
-  $('dlModal').addEventListener('click', (e) => { if (e.target.id === 'dlModal') closeDownload(); });
+  $('dlModal').addEventListener('click', (e) => { if (e.target.id === 'dlModal' && !working()) closeDownload(); });   // a stray tap must not stop a download
 
   // ---------- "Send my picks" popup ----------
   const pickedNames = () => items.filter((f) => favs.has(f.id)).map((f) => f.name);
@@ -1178,7 +1126,7 @@
     $('sendInfo').textContent = names.length ? t('send.some', { n: names.length }) : t('send.none');
     $('sendText').value = names.join('\n');
     renderSendContacts(names);
-    $('btnSendZip').hidden = !(zipAllowed() && names.length && names.length <= ZIP_MAX_FAV);
+    $('btnSendDl').hidden = !(canDownload() && names.length);
     $('btnKeepPicks').hidden = !(pickId && names.length);
   }
   $('btnKeepPicks').addEventListener('click', () => copyPicksLink($('btnKeepPicks'), 'send.keep', 'send.keepDone'));
@@ -1780,18 +1728,17 @@
   // Only what this customer can really use, for the device they are holding
   function guideTopics() {
     const dl = G.P.allowDl;
-    const phone = isIos || isAndroid;
+    const phone = apple || isAndroid;
+    const get = useShare ? 'g.get.ios' : 'g.get';
     const out = canLeave ? ['g.out.1', 'g.out.2', inLine ? 'g.out.3line' : 'g.out.3'] : ['g.out.old1', 'g.out.old2', 'g.out.old3'];
     return [
       inApp && { id: 'out', steps: out, action: canLeave ? 'outside' : 'copy' },
       { id: 'pick', steps: ['g.pick.1', 'g.pick.2'] },
       { id: 'send', steps: ['g.send.1', 'g.send.2', 'g.send.3'] },
       dl && { id: 'one', steps: isIos ? ['g.one.1', 'g.one.2ios', 'g.one.3ios'] : ['g.one.1', 'g.one.2'] },
-      zipAllowed() && { id: 'zip', steps: ['g.zip.1', 'g.zip.2', 'g.zip.3'] },
-      !$('btnDownloadAll').hidden && {
-        id: 'all', note: phone ? 'g.all.phone' : '',
-        steps: [phone ? 'g.all.1phone' : '', 'g.all.1', 'g.all.2', 'g.all.3'].filter(Boolean),
-        after: isAndroid ? 'g.all.android' : '', action: phone ? 'copy' : '',
+      canDownload() && { id: 'favs', steps: ['g.pick.1', 'g.favs.1', get], after: true },
+      !$('btnDownloadAll').hidden && (canDownload() || isPreview) && {
+        id: 'all', steps: ['g.all.1', get, 'g.all.2'], after: true, note: phone ? 'g.all.phone' : '', action: phone ? 'copy' : '',
       },
       G.code && { id: 'move', steps: ['g.move.1', 'g.move.2', 'g.move.3'] },
     ].filter(Boolean);
@@ -1809,7 +1756,7 @@
       d.innerHTML = '<summary>' + t('g.' + g.id) + '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>'
         + '<div class="g-body">' + (g.note ? '<p>' + t(g.note) + '</p>' : '')
         + '<ol>' + g.steps.map((k) => '<li>' + t(k, chips) + '</li>').join('') + '</ol>'
-        + (g.after ? '<p>' + t(g.after, chips) + '</p>' : '') + '</div>';
+        + (g.after ? '<p>' + whereText() + '</p>' : '') + '</div>';
       d.addEventListener('toggle', () => {
         if (!d.open || !d.isConnected) return;               // an old copy (after a language switch) must not fold the new one
         guideOpenId = g.id;

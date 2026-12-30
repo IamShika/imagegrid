@@ -101,7 +101,7 @@ export default {
       if (request.method === 'POST' && path === '/admin') return await admin(request, env, reply, allowList, openToAll);
       if (path === '/picks' && (request.method === 'GET' || request.method === 'POST')) return await picks(request, url, env, reply);
       if (request.method === 'GET') {
-        // One photo's original file, for the website's "Download zip" (see downloadFile below)
+        // One photo's original file, for the website's download buttons (see downloadFile below)
         const m = path.match(/^\/file\/([a-z0-9]{6,16})\/([A-Za-z0-9_-]{10,100})$/);
         if (m) return await downloadFile(m[1], m[2], env, cors);
         return await listing(url, request, env, reply);
@@ -141,9 +141,8 @@ async function listing(url, request, env, reply) {
 }
 
 // ============================================================
-//  Public: hand over ONE original photo/video (used by "Download zip")
-//  The website asks for the files one by one and packs the zip on the customer's own
-//  device. That keeps this Worker tiny and inside Cloudflare's free limits.
+//  Public: hand over ONE original photo/video (used by the download buttons)
+//  The website asks for the files one by one. That keeps this Worker tiny and inside Cloudflare's free limits.
 //  Safety: only for galleries with download buttons ON, and only for files that are
 //  really inside that gallery's folder. The Google key never leaves this Worker.
 // ============================================================
@@ -243,16 +242,25 @@ async function getRecord(env, code, forPublic) {
 // ============================================================
 //  Ask Google Drive for the files in a folder (page by page)
 // ============================================================
+const recentFolders = new Map();                            // kept in memory between requests: folder -> { at, files }
 async function listFolder(env, folder, opts = {}) {
   if (!env.GOOGLE_API_KEY) throw new HttpError(500, 'secretMissing');
 
   // Reuse a recent answer if we have one (saves time). Remembered for 5 minutes.
+  // Memory first: downloading 2,800 photos asks for this list 2,800 times, and unpacking it each time is slow.
+  const remember = (files, at) => {
+    if (recentFolders.size > 4) recentFolders.clear();
+    recentFolders.set(folder, { at, files });
+    return files;
+  };
+  const known = recentFolders.get(folder);
+  if (known && !opts.fresh && Date.now() - known.at < 60000) return known.files;
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const cacheKey = new Request('https://gallery-cache.invalid/' + folder);
   if (cache && !opts.fresh) {
     try {
       const hit = await cache.match(cacheKey);
-      if (hit) return await hit.json();
+      if (hit) return remember(await hit.json(), Date.now());
     } catch (_) {}
   }
 
@@ -295,7 +303,7 @@ async function listFolder(env, folder, opts = {}) {
       }));
     } catch (_) {}
   }
-  return files;
+  return remember(files, Date.now());
 }
 
 // ============================================================

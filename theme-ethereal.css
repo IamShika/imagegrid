@@ -176,11 +176,10 @@ html:has(.th-ethereal) {
 .th-ethereal .modal .btn.ghost { background: transparent; border: 1px solid #b39d92; }
 .th-ethereal .modal .btn.small { min-height: 44px; }
 .th-ethereal .dl-drive-card { padding: 0; margin: 18px 0 8px; background: none; border: 0; box-shadow: none; text-align: left; }
-.th-ethereal .dl-badge { margin-bottom: 8px; padding: 0; background: none; color: var(--ink); font-size: 15px; font-weight: 500; letter-spacing: 0; }
 .th-ethereal .dl-drive-btn { min-height: 66px; border-radius: 33px; background: var(--accent); color: #fdf4ef; font-weight: 500; animation: none; }
 .th-ethereal .dl-drive-how { color: #45544b; font-size: 14px; }
-.th-ethereal .dl-part { background: var(--bg); }
-.th-ethereal .dl-bar { background: #e3cec4; } .th-ethereal .dl-state.ok { color: #23694a; }
+.th-ethereal .dl-choice { padding: 13px 26px; border-radius: 36px; color: #fdf4ef; } .th-ethereal .dl-choice strong { font-weight: 500; }
+.th-ethereal .dl-choice:disabled { background: var(--panel-2); color: #55645b; }
 .th-ethereal .dl-warn { background: #f0c7b4; color: #4d2413; }
 
 /* ---------- Guide: an open book. Questions on the left page, the answer on the right ---------- */
