@@ -513,9 +513,10 @@ async function shareImage(code, env, request, ctx) {
 }
 
 // The book intro draws photos with the graphics chip, and browsers only allow that when the server says so (CORS).
-// Google's picture server doesn't promise it, so these few pictures (3 per visit) come through here.
+// Google's picture server doesn't promise it, so these small pictures (up to 26 per visit) come through here.
 async function bookPage(code, fileId, env, request, ctx) {
-  const res = await cachedPhoto(code, env, request, ctx, (photos) => photos.find((f) => f.id === fileId), ['=w800']);
+  const res = await cachedPhoto(code, env, request, ctx, (photos) => photos.find((f) => f.id === fileId),
+    [{ 240: '=w240', 400: '=w400' }[new URL(request.url).searchParams.get('w')] || '=w800']);
   const out = new Response(res.body, res);
   out.headers.set('Access-Control-Allow-Origin', '*');
   return out;
