@@ -176,7 +176,8 @@
     const vec3 SUNC = vec3(2.62,2.34,1.92), SKYC = vec3(.30,.43,.60);
     vec3 sky(vec3 d){
       float h = max(d.y,0.), s = max(dot(d,sun),0.);
-      vec3 c = mix(vec3(.44,.74,.95), vec3(.075,.315,.86), 1.-exp(-h*3.6));
+      vec3 c = mix(vec3(.52,.83,1.05), vec3(.075,.335,.93), 1.-exp(-h*4.2));
+      c += vec3(.10,.055,.0)*exp(-h*11.);
       c = mix(c, vec3(.030,.150,.62), smoothstep(.35,1.,h));
       c += vec3(1.,.88,.66)*(.15*pow(s,8.) + .42*pow(s,64.));
       return c;
@@ -235,12 +236,26 @@
       gl_Position = vp*vec4(P,1.);
     }`;
   const LAND_FS = LIGHT + GROUND + SHADE + `
-    uniform sampler2D sandMap, waves, words; uniform vec4 ball, wordsAt; uniform float hasWords; varying vec3 P;
+    uniform sampler2D sandMap, waves, words; uniform vec4 ball, nut, jetA, jetB, wordsAt; uniform float hasWords; varying vec3 P;
     // white lines between bubbles, large and small
     float lace(vec2 p){
       p += (vec2(texture2D(nz,p*.09).r,texture2D(nz,p*.09+.5).r)-.5)*.50;
       vec4 a = texture2D(nz,p*.21), b = texture2D(nz,p*.61+.37);
       return (1.-smoothstep(.0,.42,a.b))*.56 + (1.-smoothstep(.0,.52,b.b))*.44;
+    }
+    // footprints: somebody walked from the net to the water, somebody else to the parasol
+    void feet(vec2 p, float cx, float lean, inout vec2 hill, inout float dark){
+      float c = cx+lean*p.y+.20*sin(p.y*.55+cx); if (abs(p.x-c) > .30) return;
+      float id = floor(p.y/.66), foot = mod(id,2.)*2.-1.;
+      vec2 q = vec2(p.x-c-foot*.105, fract(p.y/.66)*.66-.33)/vec2(.048,.128);
+      q.x *= 1.+.32*q.y; float r = length(q);                                // wider at the toes
+      hill += q/max(r,.01)*exp(-(r-.95)*(r-.95)*14.)*.55*vec2(1.,.45); dark *= 1.-.26*smoothstep(1.05,.55,r);
+    }
+    // white water behind a jet ski: a V that opens, and foam in the middle
+    float wake(vec2 p, vec4 j){
+      float back = (j.x-p.x)*j.z, side = abs(p.y-j.y); if (back < -1.5 || back > 34.) return 0.;
+      float arm = smoothstep(.55,.0,abs(side-max(back,0.)*.20-.35)), mid = smoothstep(.75+back*.03,.0,side);
+      return max(arm*.75,mid)*exp(-max(back,0.)*.085)*1.25;
     }
     void main(){
       vec2 p = P.xz; vec3 V = eye-P; float far = length(V); V /= far;
@@ -268,15 +283,24 @@
           hill += vec2(-g.y, g.x)*3.4; dark = 1.-.62*smoothstep(.25,.95,m);
         }
       }
+      float line = 0.;
+      if (shore.y > 0. && s > 1.7 && far < 16.) {
+        feet(p, .95, .10, hill, dark); feet(p, -1.35, .16, hill, dark);
+        // the blue line of the court, half covered by sand
+        line = smoothstep(.030,.024,abs(p.x+.74+.012*sin(p.y*1.7)))*step(-4.4,p.y)*step(p.y,1.1)*smoothstep(.36,.46,texture2D(nz,p*vec2(.9,.34)).r+.03);
+      }
       vec3 N = normalize(vec3(lean.x-hill.x, 1., lean.y-hill.y));
       float grain = mix(t1.b, t2.b, .55*near)*.9+.05;
       vec3 albedo = vec3(.80,.585,.355)*(.50+.86*grain)*dark;
       albedo *= .93+.20*texture2D(nz,p*.021).r;
+      albedo = mix(albedo, vec3(.02,.12,.52)*(.8+.4*grain), line*.92);
 
       // ----- light on it
       float sh = shade(vec3(p.x,b,p.y), 1.6);
       vec3 o = ball.xyz-vec3(p.x,b,p.y); float along = dot(o,sun), off = length(o-sun*along);
       sh *= 1.-smoothstep(ball.w+.02, ball.w-.022, off)*step(0.,along);     // the ball's own shadow
+      vec3 o2 = nut.xyz-vec3(p.x,b,p.y); float al2 = dot(o2,sun);
+      sh *= 1.-smoothstep(nut.w+.03, nut.w-.03, length(o2-sun*al2))*step(0.,al2);
       float under = 1.-.80*exp(-dot(o.xz,o.xz)/(ball.w*ball.w)*1.25)*smoothstep(ball.w*2.6,ball.w*.8,o.y);
       vec3 light = SUNC*max(dot(N,sun),0.)*sh, amb = (SKYC*(.62+.38*N.y)*under + vec3(.16,.12,.07))*mix(.70,1.,sh);
       vec3 sand = albedo*(light+amb);
@@ -316,6 +340,10 @@
         water = mix(water, sky(normalize(R)), min(fw,.72));
         float glint = shine(W,V,sun,mix(.11,.20,smoothstep(5.,60.,far)));
         water += SUNC*min(glint,9.)*.055*mix(.4,1.,sh);
+        // the sun dances on the sea: thousands of short sparkles, most of them right under the sun
+        vec2 toward = normalize(vec2(-V.x,-V.z)); float line2 = pow(max(dot(toward,normalize(sun.xz)),0.),14.);
+        float tw = texture2D(nz,p*vec2(.55,1.6)+time*vec2(.05,.11)).a*texture2D(nz,p.yx*vec2(1.3,.47)-time*vec2(.09,.04)).a;
+        water += SUNC*smoothstep(.60,.86,tw)*(.25+1.9*line2)*smoothstep(4.,16.,far)*(1.-smoothstep(120.,300.,far))*.80;
 
         // ----- white foam: a thin edge, lace behind it, and on breaking waves
         float l = lace(p + W.xz*.10 + vec2(0.,time*.03*shore.y));
@@ -323,6 +351,7 @@
         float roll = smoothstep(.30,.86,crest+rag2*.35)*smoothstep(-26.,-3.,s);
         float back = smoothstep(.02,.35,crest)*(1.-smoothstep(.35,.9,crest))*.52*smoothstep(-16.,-2.,s)*(.7+rag);
         float much = clamp(max(max(edge*1.02,trail),max(roll*1.15,back)),0.,1.25) + clamp(shore.z*1.6,0.,.55)*exp(-deep*1.3);
+        if (shore.y > 0. && s < -8.) much = max(much, max(wake(p,jetA),wake(p,jetB)));
         float foam = smoothstep(1.-much, 1.36-much, l+.05*rag2)*smoothstep(-.02,.0,d);
         float up = lace(p+vec2(.012,.02)+W.xz*.10+vec2(0.,time*.03*shore.y));
         float bubble = texture2D(nz,p*2.1).g;                               // single bubbles, seen from close by
@@ -351,8 +380,8 @@
       float top=h*pow(1.-x*x*x*x,.55)*(.42+.62*smoothstep(.22,.78,n)+.20*(n2-.5));
       float inside=smoothstep(top,top-.0022,el); if (inside<=0.) return;
       float up=el/max(top,.001), cliff=texture2D(nz,vec2(az*11.,el*3.2+c)).r, cracks=texture2D(nz,vec2(az*34.,el*5.+c)).r;
-      float green=smoothstep(.40,.62,texture2D(nz,vec2(az*8.+.4,el*9.)).r*.55+up*.42+.10);
-      vec3 rock=mix(vec3(.30,.27,.23),vec3(.74,.68,.58),smoothstep(.25,.8,cliff*.6+cracks*.4));
+      float green=smoothstep(.34,.80,texture2D(nz,vec2(az*9.+.4,el*12.)).r*.62+up*.50+.02);
+      vec3 rock=mix(vec3(.20,.185,.16),vec3(.55,.50,.43),smoothstep(.25,.8,cliff*.6+cracks*.4));
       rock=mix(rock,vec3(.44,.27,.15),smoothstep(.62,.80,cracks)*.5);        // rusty streaks
       vec3 c2=mix(rock, mix(vec3(.045,.115,.035),vec3(.16,.27,.07),cracks), green);
       c2*=.50+.55*smoothstep(-.9,.9,x+(cliff-.5)*1.2);                       // the sun comes from the right
@@ -457,30 +486,36 @@
       gl_FragColor=vec4(film(c),1.);
     }`;
 
-  // ---------- the net: cloth in the wind ----------
+  // ---------- the net ----------
+  // Official beach size: 8.5 m long and 1 m high, squares of 10 cm, top at 2.43 m. The posts stand 9.3 m apart, ropes hold the net between them
   const NET_VS = `
     attribute vec2 a; uniform mat4 vp; uniform vec3 postA, postB; uniform float time; varying vec2 uv; varying vec3 P;
     void main(){
-      vec3 d=postB-postA, side=normalize(vec3(-d.z,0.,d.x)); float hold=pow(sin(a.x*3.14159),.55);
-      float g=.6+.4*sin(time*.7);
-      float blow=(.085*sin(a.x*8.-time*2.1)+.045*sin(a.x*19.-time*3.7+a.y*3.)+.05)*hold*(.30+.95*sin(a.y*2.9+.12))*g;
-      P=postA+d*a.x+vec3(0.,mix(1.38,2.36,a.y)-.045*hold+.018*hold*sin(a.x*11.-time*2.6)*(1.-a.y),0.)+side*blow;
+      vec3 d=postB-postA, side=normalize(vec3(-d.z,0.,d.x)); float hold=sin(a.x*3.14159), g=.55+.45*sin(time*.7), loose=1.-a.y;
+      float blow=(.075*sin(a.x*9.-time*1.9)+.035*sin(a.x*23.-time*3.4+a.y*3.)+.07*g)*pow(hold,.6)*(.15+1.05*loose*(1.-.25*loose));
+      float gap=smoothstep(.043,.0,min(a.x,1.-a.x));                         // at the ends only the ropes: they run up to the post
+      float y=mix(1.43-.10*hold+.02*sin(a.x*13.-time*2.3)*hold+gap*.10, 2.43-.045*hold+gap*.05, a.y);
+      P=postA+d*a.x+vec3(0.,y,0.)+side*blow;
       uv=a; gl_Position=vp*vec4(P,1.);
     }`;
   const NET_FS = LIGHT + MASK + `
     varying vec2 uv; varying vec3 P;
     float cord(float x, float w){ float f=max(fwidth(x),.0001), d=abs(fract(x-.5)-.5); return mix(clamp((w-d)/f+.5,0.,1.), w*2., smoothstep(.35,1.,f)); }
+    float band(float x, float w){ float f=max(fwidth(x),.0001); return clamp((w-x)/f+.5,0.,1.); }
     void main(){
-      vec2 g=uv*vec2(62.,10.)+vec2(0.,.0); float line=1.-(1.-cord(g.x,.055))*(1.-cord(g.y,.055));
-      float f=fwidth(uv.y), top=smoothstep(.925-f,.925,uv.y), low=smoothstep(.052+f,.052,uv.y);
-      float tape=max(top,low), a=max(line*.94,tape);
+      float x=(uv.x-.043)/.914, end=min(uv.x-.043,.957-uv.x);                // 0..1 along the net itself
+      float net=step(0.,end), a, tape=0.;
+      if (net>.5) {
+        a=1.-(1.-cord(x*85.,.036))*(1.-cord(uv.y*10.,.036));
+        tape=max(max(band(1.-uv.y,.085),band(uv.y,.065)),band(end,.0065));   // canvas on top, at the bottom and at both ends
+        a=max(a*.96,tape);
+      } else a=max(max(band(abs(uv.y-.965),.010),band(abs(uv.y-.03),.010)), band(abs(uv.y-.5),.006)*.0);
       if (a<.02) discard;
       if (mask>.5) { gl_FragColor=vec4(0.,0.,0.,a*.8); return; }
-      vec3 c=vec3(.018,.024,.040)*(SKYC*1.3+SUNC*.30);
-      vec3 blue=vec3(.010,.070,.44), weave=vec3(.93+.07*sin(uv.x*2600.)*sin(uv.y*700.));
-      float stitch=smoothstep(.0045,.0025,abs(uv.y-.940))+smoothstep(.0045,.0025,abs(uv.y-.985)); stitch*=step(.35,fract(uv.x*210.));
-      vec3 cloth=mix(blue, vec3(.9,.72,.05), clamp(stitch,0.,1.)*.8)*weave*(SUNC*.36+SKYC*.75);      // the sun is behind it, light comes through
-      c=mix(c,cloth,tape);
+      vec3 c=vec3(.80,.82,.86)*(SKYC*.62+SUNC*.07);                          // white cord. The sun is behind the net, so we see its shaded side
+      float weave=.95+.05*sin(uv.x*2600.)*sin(uv.y*700.), seam=1.-.45*clamp(band(abs(1.-uv.y-.080),.006)+band(abs(uv.y-.060),.006)+band(1.-uv.y,.006)+band(uv.y,.006)+band(abs(end-.0058),.0008),0.,1.);
+      c=mix(c, vec3(.93,.92,.89)*weave*seam*(SUNC*.26+SKYC*.78), tape);
+      if (net<.5) c=vec3(.42,.38,.32)*(SUNC*.16+SKYC*.7);
       gl_FragColor=vec4(film(c)*a,a);
     }`;
 
@@ -489,15 +524,23 @@
     attribute vec3 a, b; uniform mat4 vp, m; varying vec3 P, n, L;
     void main(){ vec4 q=m*vec4(a,1.); P=q.xyz; L=a; vec3 s=vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)); n=normalize(mat3(m[0].xyz,m[1].xyz,m[2].xyz)*(b/s)); gl_Position=vp*q; }`;
   const THING_FS = LIGHT + MASK + `
-    uniform float kind; varying vec3 P, n, L;
+    uniform float kind; uniform vec3 paint, paint2; varying vec3 P, n, L;
     void main(){ ` + BLACK + `
       vec3 V=normalize(eye-P), N=normalize(n), R=reflect(-V,N); float up=max(dot(N,V),0.), lit=max(dot(N,sun),0.);
       vec3 c;
       if (kind<.5) c=vec3(.0022)+vec3(.012)*pow(1.-up,4.);                    // the chime: black, because it hangs in the shade and the light is behind it
-      else {                                                                 // the posts: pale wood, blue padding at the bottom
+      else if (kind>4.5) {                                                   // boats, jet skis, parasols: painted things in the distance
+        vec3 w=paint; float glow=0.;
+        if (kind>7.5) w=mix(paint, paint2, smoothstep(.30,.36,L.y)*(1.-smoothstep(.62,.68,L.y)))*(.80+.4*texture2D(nz,vec2(L.x*.05,L.y*.6)).r);      // a hull with a painted stripe
+        else if (kind>6.5) { w*=.45+1.1*texture2D(nz,L.xy*.8+L.z*.4).r; }    // a coconut
+        else if (kind>5.5) { w=mix(paint,paint2,smoothstep(-.12,.12,sin(atan(L.z,L.x)*5.))); glow=.55; }      // striped cloth, the sun shines through
+        c=w*(SUNC*(lit*.85+glow*.55*max(0.,1.-lit))+SKYC*(.62+.38*N.y)+vec3(.20,.22,.20)*(.5-.5*N.y));
+        if (kind<5.5) c+=around(R)*(.03+.5*pow(1.-up,5.))+SUNC*shine(N,V,sun,.30)*.10;
+        float away=length(eye-P); c=mix(c, sky(normalize(vec3(P.x-eye.x,2.,P.z-eye.z))), 1.-exp(-max(away-14.,0.)*.0060));
+      }
+      else {                                                                 // the posts: weathered wood
         float g=texture2D(nz,vec2(atan(L.x,L.z)*.35,L.y*.16)).r, ring=texture2D(nz,vec2(L.x*2.+L.z,L.y*.03)).r;
-        vec3 w=mix(vec3(.30,.19,.10),vec3(.62,.45,.27),smoothstep(.25,.8,g*.6+ring*.4));
-        if (kind>3.5) w=vec3(.012,.085,.46)*(.85+.3*g);
+        vec3 w=mix(vec3(.17,.125,.09),vec3(.50,.40,.29),smoothstep(.25,.8,g*.6+ring*.4));
         c=w*(SUNC*lit+SKYC*(.55+.35*N.y)+vec3(.40,.31,.20)*(.5-.35*N.y)) + around(R)*pow(1.-up,5.)*.25;
       }
       gl_FragColor=vec4(film(c),1.);
@@ -595,25 +638,25 @@
     void main(){ vec2 uv=v*.5+.5; vec4 c=vec4(0.);
       for(int i=0;i<40;i++){ float a=float(i)*2.39996, r=sqrt((float(i)+.5)/40.); c+=texture2D(tex,uv+vec2(cos(a),sin(a))*r*size); }
       gl_FragColor=c/40.; }`;
-  // Between scene 1 and 2 a wave runs over the lens
-  const WASH_FS = `
-    uniform sampler2D nz; uniform float k, gone, wide, time; varying vec2 v;
+  // Scene 2: morning light falls into the lens from the upper right, and small gaps between the leaves become round lights
+  const VEIL_FS = `
+    uniform float wide, time; varying vec2 v;
     void main(){
-      vec2 p=v*vec2(wide,1.); vec2 q=p*.27+vec2(k*.16, gone*.30); q+=(vec2(texture2D(nz,q*.35).r,texture2D(nz,q*.35+.5).r)-.5)*.13;
-      vec4 a=texture2D(nz,q), b=texture2D(nz,q*2.9+.2);
-      float l=(1.-smoothstep(0.,.42,a.b))*.55+(1.-smoothstep(0.,.5,b.b))*.45, n=texture2D(nz,p*.10+.3).r-.5;
-      float front=k*2.6-1.3+n*.7 - (-v.x), in1=smoothstep(0.,.55,front);          // comes in from the sea side
-      float out1=smoothstep(-.25,.75, gone*2.6-1.0+n*.8+v.y*.35);                  // and runs off
-      float much=in1*1.45*(1.-out1);
-      float foam=smoothstep(1.-much,1.28-much,l), film=clamp(in1*(1.-out1)*1.3,0.,1.);
-      vec3 c=mix(vec3(.62,.93,.93),vec3(1.),foam)*(.93+.10*smoothstep(.1,.5,b.g));
-      float al=max(foam,film*.62); gl_FragColor=vec4(c*al,al);
+      vec2 a=vec2(wide,1.), d=(v-vec2(1.10,1.20))*a; vec3 c=vec3(1.,.86,.60)*(exp(-length(d)*1.05)*.20+exp(-length(d)*2.8)*.34);
+      for(int i=0;i<15;i++){ float f=float(i), x=fract(f*.6180+.13), y=fract(f*.4142+.37);
+        vec2 at=vec2(x*2.-1., .28+.80*y); float r=.028+.045*fract(f*.73), l=length((v-at)*a)/r;
+        float on=.5+.5*sin(time*(1.1+fract(f*.37)*1.6)+f*2.4); on*=on;
+        c+=mix(vec3(1.,.93,.70),vec3(.80,1.,.62),fract(f*.29))*smoothstep(1.,.86,l)*(.55+.45*smoothstep(.4,.95,l))*on*.17*smoothstep(.15,.75,at.y); }
+      gl_FragColor=vec4(c,0.);
     }`;
+  // Water thrown up by the jet skis: many soft white puffs
+  const SPRAY_VS = 'attribute vec4 a; attribute vec2 b; uniform mat4 vp; uniform vec3 right, up; varying vec2 q; varying float k; void main(){ q=b; k=a.w; float r=.16+.95*(1.-a.w); gl_Position=vp*vec4(a.xyz+(right*b.x+up*b.y)*r,1.); }';
+  const SPRAY_FS = 'uniform sampler2D nz; varying vec2 q; varying float k; void main(){ float r=length(q), n=texture2D(nz,q*.10+k*3.).r; float a=smoothstep(1.,.15,r+(n-.5)*1.5)*k*.62; gl_FragColor=vec4(vec3(1.)*a,a); }';
 
   // ============================================================
   //  WHERE THINGS ARE
   // ============================================================
-  const SHORE = -11, BALL_R = .105;
+  const SHORE = -14.5, BALL_R = .105;
   const coast = (x) => .90 * Math.sin(x * .33 + .6) + .45 * Math.sin(x * .83 + 2) + .16 * Math.sin(x * 2.1);
   // the same hills as in the shader (GROUND, bed), so the camera and the ball stand on the sand and not inside it
   function groundAt(x, z) {
@@ -635,7 +678,7 @@
         frond: program(gl, ['a', 'b'], FROND_VS, FROND_FS), trunk: program(gl, ['a'], TRUNK_VS, TRUNK_FS),
         net: program(gl, ['a'], NET_VS, NET_FS), thing: program(gl, ['a', 'b'], THING_VS, THING_FS), ball: program(gl, ['a', 'b'], THING_VS, BALL_FS),
         gull: program(gl, ['a'], GULL_VS, GULL_FS), glow: program(gl, ['a'], FULL_VS, GLOW_FS), rays: program(gl, ['a'], FULL_VS, RAYS_FS),
-        lens: program(gl, ['a'], FULL_VS, LENS_FS), wash: program(gl, ['a'], FULL_VS, WASH_FS), blur: program(gl, ['a'], FULL_VS, BLUR_FS),
+        lens: program(gl, ['a'], FULL_VS, LENS_FS), veil: program(gl, ['a'], FULL_VS, VEIL_FS), spray: program(gl, ['a', 'b'], SPRAY_VS, SPRAY_FS), blur: program(gl, ['a'], FULL_VS, BLUR_FS),
       };
       this.full = mesh(gl, [2], [0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]);
       this.land = grid(gl, [2], Math.round(112 * cut), Math.round(120 * cut), (x, y) => [x * Math.PI * 2, y]);
@@ -675,6 +718,20 @@
       });
       [[-1, 0], [1, 0], [0, 1], [0, -1]].forEach((p, i, all) => { const q = all[[2, 3, 1, 0][i]]; [[-.30, 0], [.30, 0]].forEach(([z]) => w.push(0, 0, z, p[0] * .045, p[1] * .05, -.04, q[0] * .045, q[1] * .05, -.04)); });
       this.bird = mesh(gl, [3], w);
+
+      // small round things, a parasol, a box, and the hull of a longtail boat (its nose points to plus x)
+      this.bead = grid(gl, [3, 3], 14, 10, (x, y) => { const a = x * Math.PI * 2, b = y * Math.PI, p = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)]; return [...p, ...p]; });
+      this.shade = grid(gl, [3, 3], 40, 7, (x, y) => { const a = x * Math.PI * 2, r = y, h = 1 - Math.pow(r, 1.7) + .05 * r * Math.abs(Math.cos(a * 5)); return [r * Math.cos(a), h, r * Math.sin(a), ...norm([r * 1.5 * Math.cos(a), 1, r * 1.5 * Math.sin(a)])]; });
+      const box = [];
+      [[0, 1, 2], [1, 2, 0], [2, 0, 1]].forEach(([i, j, k]) => [-1, 1].forEach((d) => [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].forEach(([u, v]) => { const q = [0, 0, 0], n = [0, 0, 0]; q[i] = d * .5; q[j] = u * .5; q[k] = v * .5; n[i] = d; box.push(...q, ...n); })));
+      this.box = mesh(gl, [3, 3], box);
+      const side = (u, v) => {
+        const nose = Math.max(0, (u - .66) / .34), wide1 = .60 * Math.pow(Math.sin(Math.PI * clamp(u * .86 + .13, 0, 1)), .55) * (1 - .55 * nose * nose), a = v * Math.PI;
+        const rim = .50 + .10 * (1 - u) + 1.55 * Math.pow(nose, 2.1), keel = -.28 + 1.55 * Math.pow(nose, 1.7);
+        return [(u - .45) * 7.4 + .35 * nose * nose, mix(keel, rim, Math.pow(Math.abs(Math.cos(a)), 1.5)), -Math.cos(a) * wide1];
+      };
+      this.hull = grid(gl, [3, 3], 26, 12, (u, v) => { const q = side(u, v), e = .004, a = side(Math.min(1, u + e), v).map((c, i) => c - side(Math.max(0, u - e), v)[i]), b = side(u, Math.min(1, v + e)).map((c, i) => c - side(u, Math.max(0, v - e))[i]); return [...q, ...norm(cross(b, a))]; });
+      this.puffs = { sizes: [4, 2], stride: 6, buf: gl.createBuffer(), n: 0 };
 
       this.nz = texture(gl, noisePicture(512), 512, 512); this.waves = texture(gl, wavePicture(256), 256, 256);
       this.sand = plain(gl, 128, 128, 128, 255); this.bark = plain(gl, 128, 128, 110, 255); this.none = plain(gl, 0, 0, 0, 255);
@@ -738,8 +795,7 @@
     posts(s, flat) {
       const q = this.use('thing', s, flat);
       s.net.forEach(([x, y, z]) => {
-        q.n('kind', 3); q.m4('m', times(move(x, y + 2.52, z), size3(.052, 2.7, .052))); draw(this.gl, this.stick);
-        q.n('kind', 4); q.m4('m', times(move(x, y + 1.05, z), size3(.085, 1.15, .085))); draw(this.gl, this.stick);
+        q.n('kind', 3); q.m4('m', times(move(x, y + 2.55, z), size3(.068, 2.7, .068))); draw(this.gl, this.stick);
       });
     }
     cloths(s, flat) {
@@ -773,6 +829,91 @@
       put(chain(clap, move(0, -.80, 0), turnY(Math.sin(t * .9) * .9), move(0, -.045, .004), turnX(Math.PI / 2)), .040, .008, .058);
     }
 
+    // Everything that makes the beach lively: boats, jet skis, a parasail, parasols, buoys, a coconut
+    life(s, flat) {
+      const { gl } = this, q = this.use('thing', s, flat), t = s.time;
+      const RED = [.78, .045, .03], WHITE = [.90, .88, .84], YELLOW = [.98, .60, .03], BLUE = [.02, .16, .62], WOOD = [.30, .13, .05], DARK = [.025, .028, .035], SKIN = [.52, .28, .17], TEAL = [.02, .42, .46], PINK = [.85, .10, .28];
+      const put = (shape, m, kind, a, b) => { q.n('kind', kind); q.v3('paint', a); q.v3('paint2', b || a); q.m4('m', m); draw(gl, this[shape]); };
+
+      // a parasol, two beds and a surfboard in the sand
+      s.parasols.forEach(([x, z, a, b], i) => {
+        const y = groundAt(x, z), base = chain(move(x, y, z), turnY(.5 + i * 1.3), turnZ(.13 + .012 * Math.sin(t * 1.3 + i)));
+        put('stick', chain(base, move(0, 2.15, 0), size3(.022, 2.3, .022)), 5, WHITE);
+        put('shade', chain(base, move(0, 1.72, 0), size3(1.12, .46, 1.12)), 6, a, b);
+        [-1, 1].forEach((d) => {
+          const bed = chain(move(x + d * .62, y, z + .35), turnY(-.12 * d));
+          put('box', chain(bed, move(0, .26, 0), size3(.58, .05, 1.35)), 5, WHITE);
+          put('box', chain(bed, move(0, .47, .83), turnX(-.85), size3(.58, .05, .62)), 5, d > 0 ? a : WHITE);
+          put('box', chain(bed, move(0, .12, 0), size3(.50, .22, 1.1)), 5, WOOD);
+        });
+        put('bead', chain(move(x - 1.75, y + .72, z - .1), turnZ(.14), size3(.24, 1.02, .035)), 5, i ? YELLOW : TEAL);
+      });
+      if (flat) return;
+
+      put('bead', chain(move(...s.nut), turnZ(.5), size3(.105, .092, .095)), 7, [.33, .19, .09]);
+      // the rope of buoys around the swimming area
+      for (let i = 0; i < 9; i++) { const x = -10.5 + i * 2.6; put('bead', chain(move(x, -.56 + .05 * Math.sin(t * 1.5 + i * 1.7), -23 + .35 * Math.sin(i * 2.1)), size3(.15, .15, .15)), 5, i % 2 ? WHITE : [.95, .22, .02]); }
+
+      // the longtail boat, rocking on the waves, with ribbons at its nose for good luck
+      const boat = chain(move(s.boat[0], -.52 + .05 * Math.sin(t * 1.1), s.boat[1]), turnY(s.boat[2]), turnX(.045 * Math.sin(t * .9)), turnZ(.018 * Math.sin(t * 1.1 + 1)));
+      put('hull', boat, 8, WOOD, TEAL);
+      put('box', chain(boat, move(-.35, .30, 0), size3(5.2, .05, 1.0)), 5, [.42, .24, .12]);
+      for (let i = 0; i < 6; i++) put('stick', chain(boat, move(-2.1 + Math.floor(i / 2) * 1.35, 1.72, i % 2 ? .46 : -.46), size3(.022, 1.4, .022)), 5, WOOD);
+      put('bead', chain(boat, move(-.75, 1.72, 0), size3(1.72, .15, .66)), 5, [.86, .80, .66]);
+      put('box', chain(boat, move(-.75, 1.69, .655), size3(2.9, .13, .02)), 5, BLUE);
+      put('box', chain(boat, move(-3.25, .78, 0), size3(.62, .38, .36)), 5, DARK);
+      put('stick', chain(boat, move(-3.4, .72, 0), turnZ(-1.32), size3(.03, 2.5, .03)), 5, DARK);
+      [PINK, YELLOW, [.05, .50, .14]].forEach((c, i) => {
+        put('bead', chain(boat, move(3.66 + i * .085, 1.28 + i * .20, 0), turnZ(-.5), size3(.10, .10, .17)), 5, c);
+        put('box', chain(boat, move(3.80 + i * .07, 1.02 + i * .12, .10), turnZ(.12 * Math.sin(t * 3 + i)), size3(.05, .62, .02)), 5, c);
+      });
+
+      // two jet skis with riders
+      s.jets.forEach((j, i) => {
+        const bump = Math.sin(t * 6.5 + i * 2), m = chain(move(j[0], -.38 + .07 * bump, j[1]), turnY(j[2] > 0 ? 0 : Math.PI), turnZ(.13 + .05 * bump), turnX(.10 * Math.sin(t * 1.3 + i)), size3(1.12, 1.12, 1.12));
+        const paint = i ? YELLOW : RED, vest = i ? PINK : [.95, .30, .02];
+        put('bead', chain(m, size3(1.45, .30, .50)), 5, WHITE);
+        put('bead', chain(m, move(.28, .20, 0), size3(1.08, .27, .40)), 5, paint);
+        put('bead', chain(m, move(-.52, .44, 0), size3(.62, .15, .20)), 5, DARK);
+        put('bead', chain(m, move(.42, .52, 0), turnZ(.75), size3(.34, .12, .17)), 5, paint);
+        put('stick', chain(m, move(.28, .74, .34), turnX(-Math.PI / 2), size3(.022, .68, .022)), 5, DARK);
+        [-1, 1].forEach((d) => {
+          put('bead', chain(m, move(-.22, .56, .20 * d), turnZ(-.30), size3(.30, .10, .10)), 5, i ? TEAL : BLUE);            // thigh
+          put('bead', chain(m, move(-.02, .30, .27 * d), turnZ(.35), size3(.085, .26, .085)), 5, SKIN);                          // lower leg
+          put('stick', chain(m, move(-.28, 1.18, .19 * d), turnZ(.92), size3(.040, .68, .040)), 5, SKIN);                      // arm
+        });
+        put('bead', chain(m, move(-.36, .94, 0), turnZ(-.20), size3(.165, .36, .215)), 5, vest);
+        put('bead', chain(m, move(-.24, 1.40, 0), size3(.115, .140, .110)), 5, SKIN);
+        put('bead', chain(m, move(-.262, 1.455, 0), size3(.122, .115, .118)), 5, i ? [.09, .045, .02] : DARK);
+      });
+
+      // a parasail far out, pulled by a small white boat
+      const [px1, py1, pz1] = s.sail, sway = .10 * Math.sin(t * .7);
+      const wing = chain(move(px1, py1, pz1), turnZ(sway), turnX(.35));
+      put('shade', chain(wing, size3(3.6, 2.5, 3.6)), 6, RED, YELLOW);
+      [-1, 1].forEach((d) => put('stick', chain(wing, move(2.6 * d, .1, 0), turnZ(-.52 * d), size3(.03, 5.0, .03)), 5, DARK));
+      put('bead', chain(wing, move(0, -4.55, 0), size3(.20, .52, .20)), 5, BLUE); put('bead', chain(wing, move(0, -3.88, 0), size3(.15, .18, .15)), 5, SKIN);
+      put('bead', chain(move(px1 + 12, -.2, pz1 - 4), size3(2.6, .55, .9)), 5, WHITE); put('box', chain(move(px1 + 11.6, .55, pz1 - 4), size3(1.5, .7, 1.1)), 5, BLUE);
+    }
+    // Drops fly up behind a jet ski, spread out and fall
+    spray(s) {
+      const { gl } = this, p = [], t = s.time;
+      s.jets.forEach(([x, z, d], i) => {
+        for (let k = 0; k < (small ? 34 : 54); k++) {
+          const a = (t * 1.25 + fixed(k, 71 + i)) % 1, tail = k % 3, r1 = fixed(k, 73), r2 = fixed(k, 74) - .5;
+          const up = tail ? 1.9 + 1.7 * r1 : 3.4 + 1.6 * r1, back = tail ? .6 + a * 3.2 : 1.5 + a * 4.6;
+          const q = [x - d * (back - (tail ? .9 : 0)), -.45 + up * a - 4.3 * a * a, z + (tail ? Math.sign(r2) * (.35 + a * 1.9 * (.5 + r1)) : r2 * 1.3 * a), Math.pow(1 - a, 1.2) * Math.min(1, a * 9)];
+          [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]].forEach((c) => p.push(...q, ...c));
+        }
+      });
+      this.puffs.n = p.length / 6;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.puffs.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW);
+      const q = this.use('spray', s); q.v3('right', s.right); q.v3('up', s.up);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      draw(gl, this.puffs);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+
     draw(s) {
       const { gl, w, h } = this;
       gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
@@ -781,7 +922,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadow.f); gl.viewport(0, 0, this.shadow.w, this.shadow.h);
       gl.clear(gl.COLOR_BUFFER_BIT);
       this.palms(s, s.casters, 'shadow');
-      if (s.near) { this.posts(s, 'shadow'); this.cloths(s, 'shadow'); }
+      if (s.near) { this.posts(s, 'shadow'); this.life(s, 'shadow'); this.cloths(s, 'shadow'); }
 
       // --- 2. what stands between us and the sun? Blurred outwards, that becomes rays of light
       const rays = this.rays && s.sunSeen > .01;
@@ -803,14 +944,15 @@
         q.m4('m', chain(move(...s.ball), this.spin, size3(BALL_R, BALL_R, BALL_R)));
         q.n('low', s.ball[1] - BALL_R); draw(gl, this.round);
         this.posts(s);
+        this.life(s);
       }
       this.palms(s, s.trees);
       let q = this.use('land', s);
       q.tex('sandMap', 2, this.sand); q.tex('waves', 3, this.waves); q.tex('words', 4, this.words || this.none);
-      q.n('hasWords', this.words && s.wordsAt ? 1 : 0); q.v4('wordsAt', s.wordsAt || [0, 0, 1, 1]); q.v4('ball', [...s.ball, BALL_R]);
+      q.n('hasWords', this.words && s.wordsAt ? 1 : 0); q.v4('wordsAt', s.wordsAt || [0, 0, 1, 1]); q.v4('ball', [...s.ball, BALL_R]); q.v4('nut', [...s.nut, .095]); q.v4('jetA', s.jets[0]); q.v4('jetB', s.jets[1]);
       draw(gl, this.land);
       q = this.use('sky', s); q.v3('R', s.right); q.v3('U', s.up); q.v3('F', s.fwd); gl.uniform2f(q.u.lens, s.lens[0], s.lens[1]); draw(gl, this.full);
-      if (s.near) this.cloths(s);
+      if (s.near) { this.spray(s); this.cloths(s); }
       if (s.gulls) {
         q = this.use('gull', s);
         s.gulls.forEach((g) => { q.v3('at', g.at); q.v4('fly', g.fly); draw(gl, this.bird); });
@@ -825,11 +967,12 @@
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         // how large is the disc? opening of the lens (55 mm / 1.8 = 30 mm) and how far from the sharp distance (12 m)
-        const r = Math.max(.0006, .0305 * Math.abs(1 / Math.max(away, .5) - 1 / 12) / (4 * s.lens[1]) * s.open);
+        const r = Math.max(.0006, .0305 * Math.abs(1 / Math.max(away, .5) - 1 / 12) / (4 * s.lens[1]));
         const b = this.use('blur', s); b.tex('tex', 1, this.front.t); gl.uniform2f(b.u.size, r * h / w, r); draw(gl, this.full);
         gl.disable(gl.BLEND);
       };
       if (s.leaves.length) soft(3.6, () => this.palms(s, s.leaves));
+      if (s.veil) { const l = this.use('veil', s); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); l.n('wide', w / h); draw(gl, this.full); gl.disable(gl.BLEND); }
       if (s.showChime) soft(s.eye[2] - s.chime[2], () => this.bells(s));
 
       // --- 5. light on the lens
@@ -837,10 +980,6 @@
       if (rays) {
         q = this.use('lens', s); gl.blendFunc(gl.ONE, gl.ONE);
         q.tex('rays', 1, this.beams.t); q.tex('open', 2, this.open.t); gl.uniform2f(q.u.at, s.sunAt[0], s.sunAt[1]); q.n('wide', w / h); q.n('much', s.sunSeen); draw(gl, this.full);
-      }
-      if (s.wash) {
-        q = this.use('wash', s); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        q.n('k', s.wash[0]); q.n('gone', s.wash[1]); q.n('wide', w / h); draw(gl, this.full);
       }
       gl.disable(gl.BLEND);
     }
@@ -850,8 +989,8 @@
   //  THE CAMERA
   // ============================================================
   const LENGTH = 7;                                      // the whole intro, in seconds
-  const CUT = 2.10;                                      // scene 1 -> 2, hidden behind the wave on the lens
-  const DOLLY = [3.60, 5.05];                            // scene 2 -> 3, one movement
+  const CUT = [2.2, 4.1];                                // hard cuts: scene 1 | scene 2 | scene 3
+  const DOLLY = [4.0, 5.5];                              // in scene 3 the camera comes down to the ball
   const PHOTOS = 5.70;                                   // the photos start to slide in
   const seen = (wide) => (wide > 1 ? .53 : .7265);       // how much the lens sees upwards. Wide screens get a longer lens, or round things at the side look like eggs
 
@@ -859,20 +998,22 @@
   const between = (a, b, k) => a.map((v, i) => mix(v, b[i], k));
 
   function sceneOne(t, wide) {
-    const up = mix(5.4, 4.2, smooth(-.5, CUT + .6, t)) * (wide > 1 ? 1.12 : 1);
+    const up = mix(5.4, 4.2, smooth(-.5, CUT[0] + .6, t)) * (wide > 1 ? 1.12 : 1);
     return [-24.3 - t * .30, up - .5, SHORE - coast(-24.6) + .42 + (wide > 1 ? .4 : 0), -Math.PI / 2, -1.33, .015 * Math.sin(t), seen(wide)];
   }
   // 55 mm on a full frame camera: 36 mm of picture held upright, 24 mm held sideways
   const LONG = (wide) => (wide > 1 ? 12 : 18) / 55;
-  const sceneTwo = (t, wide) => { const k = t - CUT; return [-.16 + k * .05, 1.48 + .008 * Math.sin(k * 2.1), 2.75 - k * .14, wide > 1 ? -.01 : .035, (wide > 1 ? -.028 : .080) + .003 * Math.sin(k * 1.7), 0, LONG(wide)]; };
+  const sceneTwo = (t, wide) => { const k = t - CUT[0]; return [-.16 + k * .015, 1.48 + .008 * Math.sin(k * 2.1), 2.75 - k * .06, wide > 1 ? -.13 : -.122, (wide > 1 ? -.028 : .080) + .003 * Math.sin(k * 1.7), 0, LONG(wide)]; };
   function sceneThree(wide) { return [0, groundAt(0, 0) + .212, 0, wide > 1 ? .04 : 0, wide > 1 ? .215 : .315, 0, seen(wide)]; }
   // the same spot, but the lens points lower: now the ball and the net are above the photos
   function pageTop(wide) { return [0, groundAt(0, 0) + .235, .05, wide > 1 ? .04 : 0, wide > 1 ? -.045 : -.02, 0, seen(wide)]; }
 
   function introCamera(t, wide) {
-    if (t < CUT) return sceneOne(t, wide);
-    const k = smooth(DOLLY[0], DOLLY[1], t), a = sceneTwo(t, wide), b = sceneThree(wide), c = between(a, b, k);
-    c[1] += .16 * Math.sin(k * Math.PI) * (1 - k); c[4] -= .13 * Math.sin(k * Math.PI); c[5] += .035 * Math.sin(k * Math.PI);
+    if (t < CUT[0]) return sceneOne(t, wide);
+    if (t < CUT[1]) return sceneTwo(t, wide);
+    const k = smooth(DOLLY[0], DOLLY[1], t), b = sceneThree(wide), high = b.slice();
+    high[1] += 1.15; high[2] += .95; high[4] -= .20; high[5] = .02;       // starts higher and further back
+    const c = between(high, b, k);
     return between(c, pageTop(wide), smooth(PHOTOS - .1, LENGTH - .1, t));
   }
 
@@ -905,7 +1046,7 @@
   function moment(t) {
     const wide = canvas.width / canvas.height, intro = t >= 0;
     const cam = intro ? introCamera(t, wide) : pageCamera(wide);
-    const one = intro && t < CUT;
+    const one = intro && t < CUT[0], two = intro && !one && t < CUT[1];
     const [x, y, z, yaw, pitch, roll, zoom] = cam;
     // nobody holds a camera perfectly still
     const hand = (one ? .3 : .55) * (zoom < .5 ? .7 : 1), ya = yaw + Math.sin(clock * .9) * .0045 * hand, pi = pitch + Math.sin(clock * 1.27 + 1) * .0040 * hand;
@@ -925,12 +1066,11 @@
 
     // --- the trees
     const beside = wide > 1 ? -1.6 : 0;
-    const lift = intro ? 3.4 * smooth(DOLLY[0] + .1, DOLLY[1], t) : 0;                                     // out of the way before scene 3
-// scene 2 looks out from under two crowns: dark, close and out of focus, in the upper corners
-    const mine = wide > 1 ? [[2.15, 2.75, -1.0, .66], [-2.35, 2.85, -.9, .62]] : [[1.18, 3.20, -1.0, .66], [-1.22, 3.42, -.8, .56]];
+    // scene 2 looks out from under two crowns, close and out of focus, in the upper corners
+    const mine = wide > 1 ? [[1.30, 2.72, -1.0, .66], [-2.25, 2.80, -.9, .62]] : [[.72, 3.22, -1.0, .60], [-1.52, 3.42, -.8, .52]];
     const left = { crown: [-2.05 + beside, 4.55, -3.9], foot: [-2.05 + beside * 1.15, -.15, -3.3], big: 1.62 };       // scene 3, on the left
     const trees = [left], leaves = [], page = !intro;
-    if (intro && !one && t < DOLLY[1]) leaves.push(...mine.map(([cx, cy, cz, big]) => ({ crown: [cx, cy + lift, cz], big, dim: .15, fat: 2.3 })));
+    if (two) leaves.push(...mine.map(([cx, cy, cz, big]) => ({ crown: [cx, cy, cz], big, dim: .40, fat: 2.3 })));
     if (wide > 1 && stay < .9) trees.push({ crown: [-10.5, 5.9, -8.2], foot: [-9.4, -.3, -8.5], big: 1.75 }, { crown: [-16.5, 6.6, -10.8], foot: [-15.3, -.4, -10.6], big: 1.9 });
     // trees that are never seen, only their shadow
     const casters = one ? [{ crown: [-27.4, 4.6, SHORE - .9], big: 1.45, wild: 1.3 }, { crown: [-20.9, 5.0, SHORE + .1], big: 1.5, wild: 1.3 }]
@@ -942,7 +1082,7 @@
     const shadowVp = [1 / ex, 0, 0, 0, -k / ex, -l / ex, 0, 0, 0, 1 / ex, 0, 0, -at[0] / ex, -at[1] / ex, 0, 1];
 
     // --- the ball rolls in during the dolly and comes to rest. A tap makes it jump
-    const rest = wide > 1 ? [.31, -.76] : [.118, -.445], still = intro ? smooth(DOLLY[0] - .4, DOLLY[1] + .15, t) : 1, roll2 = (1 - still) * 1.5;
+    const rest = wide > 1 ? [.31, -.76] : [.118, -.445], still = intro ? smooth(DOLLY[0], DOLLY[1] + .1, t) : 1, roll2 = (1 - still) * 1.5;
     const bx = rest[0] + roll2, bz = rest[1] - roll2 * .42;
     let hop = 0, extra = 0;
     if (bounce !== null) {
@@ -955,24 +1095,28 @@
     beach.spin = chain(turnZ(-(bx - rest[0]) / BALL_R), turnX(-extra), turnY(.42), turnX(-.34), turnZ(Math.PI + .30));
 
     // --- the net, and the sea. At the end of a long page the sea comes from the other side: the page ends at the water
-    const far = wide > 1 ? [4.9, -8.6] : [3.6, -8.9], a = wide > 1 ? [-1.15, -4.7] : [-.72, -4.5];
+    const far = wide > 1 ? [5.9, -10.8] : [3.95, -12.3], a = wide > 1 ? [-1.15, -4.7] : [-.72, -4.2];
     const net = [a, far].map(([nx, nz]) => [nx, groundAt(nx, nz), nz]);
     let shore = [SHORE, 1, 0, 0];
     const total = document.documentElement.scrollHeight - innerHeight;
     if (page && stay >= 1 && total > innerHeight * 2.6) shore = [z - .62 + (total - scrollY) * 2 * seen(wide) * 2.3 / innerHeight * .55, -1, 0, 0];
-    if (one) shore[2] = .46 * smooth(1.15, CUT + .1, t) - .05 * (1 - smooth(-.2, .9, t));
+    if (one) shore[2] = .145 * smooth(1.0, CUT[0] + .1, t) - .05 * (1 - smooth(-.2, .9, t));
 
     const gulls = one || stay > .9 ? null : Array.from({ length: small ? 5 : 7 }, (_, i) => {
       const q = clock * .055 * mix(.8, 1.2, fixed(i, 61)) + fixed(i, 62) * 1.7 + i * .13, u = ((q % 1.7) + 1.7) % 1.7 - .35;
       const flap = Math.sin(clock * mix(6, 8, fixed(i, 63)) + i) * smooth(-.2, .5, Math.sin(clock * .7 + i * 2)), w = wide > 1 ? 11 : 5;
       return { at: [mix(-w, w, u) + Math.sin(clock * .5 + i) * .3, 3.0 + fixed(i, 64) * 3.2 + Math.sin(clock * .8 + i * 3) * .15, -9.5 - fixed(i, 65) * 5], fly: [-.75 + .5 * fixed(i, 67), flap, mix(.75, 1.15, fixed(i, 66)), Math.sin(clock * .6 + i) * .30] };
     });
+    // jet skis cross the bay from both sides. In the film they are timed to pass in scene 2 and in scene 3
+    const lap = (v, from) => ((from + v * (clock - START)) % 76 + 76 * 3) % 76 - 38;
+    const jets = [[lap(6.2, 14.4), -26, 1, 0], [-lap(6.6, 1.7), -37, -1, 0]];
     const wordsWide = wide > 1 ? 2.9 : 1.42;
     return {
       time: clock, eye, right, up, fwd, lens, vp, sun, sunAt, sunSeen, shore, trees, leaves, casters, shadowVp, shadowAt: [at[0], at[1], ex], net, ball, gulls,
-      near: !one && stay < .95, showChime: intro && !one && t < DOLLY[1], chime: wide > 1 ? [-.52, 1.72, 1.02] : [-.205, 1.93, 1.10], open: 1 - smooth(DOLLY[0] + .3, DOLLY[1], t),
+      near: !one && stay < .95, showChime: two, veil: two, chime: wide > 1 ? [-.70, 1.72, 1.02] : [-.462, 1.93, 1.10],
+      jets, nut: [-.60, groundAt(-.60, -2.5) + .075, -2.5], boat: wide > 1 ? [-7.5, -33, .30] : [-4.3, -33, .30], sail: [mix(-9, 9, .5 + .5 * Math.sin(clock * .045 - 1.9)), 11.5, -62],
+      parasols: [[-2.75, -10.4, [.86, .06, .04], [.92, .90, .86]], [8.4, -9.4, [.03, .22, .72], [.92, .90, .86]]],
       wordsAt: one ? [wide > 1 ? -25.0 : -24.75, SHORE - coast(-24.6) + (wide > 1 ? 3.0 : 1.22), wordsWide, wordsWide] : null,
-      wash: intro && t > 1.5 && t < 2.9 ? [smooth(1.5, CUT + .02, t), smooth(CUT + .02, 2.85, t)] : null,
     };
   }
 
@@ -998,7 +1142,7 @@
       else if (raw > .036 && raw <= .2 && introTime > .3) scale = Math.max(.7, scale * .94);
       stuck = raw > .4 && scale <= .46 ? stuck + 1 : 0;
       if (stuck > 3) { endIntro(); return; }
-      document.body.classList.toggle('th-open', introTime > DOLLY[0] + .35);        // the film bars open for scene 3
+      document.body.classList.toggle('th-open', introTime > CUT[1]);              // the film bars open for scene 3
       if (introTime >= PHOTOS) enter();
       if (introTime >= LENGTH) endIntro();
     } else {

@@ -133,12 +133,13 @@ In the gallery maker, turn on **Overdriven Theme** and choose one from the list.
 - The letters are Anuphan (free, SIL Open Font License). The leather and paper are made from the texture packs `Leather031` and `Paper002`, made smaller for phones.
 
 **Beach Volleyball** (theme 2)
-- **Intro, 7 seconds:** one camera visits three spots of the same beach. First the shore from above, with the gallery's name written in the sand until a wave washes over it. Then a long 55 mm lens under the palm trees, with a black wind chime out of focus in front. Then the camera glides down to the ball by the net, and the photos slide in.
+- **Intro, 7 seconds:** one camera visits three spots of the same beach. First the shore from above, with the gallery's name written in the sand until a wave washes over it. Cut to a long 55 mm lens under the palm trees, with a black wind chime out of focus in front. Cut to the net, where the camera comes down to the ball and the photos slide in.
 - Everything is drawn live by the phone's graphics chip. There is no video file, and the intro uses none of your Worker requests.
 - **The page:** photos lie on the sand like prints. Scrolling down looks at the sand with moving leaf shadows, and at the end of the page the sea comes in.
+- **Life in the background:** jet skis with spray, a longtail boat, a parasail, buoys, parasols, seagulls and limestone islands. The net has the official beach size (8.5 m long, 1 m high, top at 2.43 m).
 - **Small extras:** a tapped heart serves a small ball into the Favorites button. Tapping the big ball makes it jump.
 - **Weak phones** get fewer pixels and no light rays. If a phone can't draw the beach at all, it goes straight to the photos. Phones set to "reduce motion" get a still beach without the intro.
-- To change the beach, open `theme-beach.js`: `LENGTH`, `CUT`, `DOLLY` and `PHOTOS` are the times in seconds, and `isle(...)` in the sky part draws one island each.
+- To change the beach, open `theme-beach.js`: `LENGTH`, `CUT`, `DOLLY` and `PHOTOS` are the times in seconds, `life(s, flat)` draws the boats and everything around them, and `isle(...)` in the sky part draws one island each.
 - The letters are Kanit (free, SIL Open Font License). The sand and palm bark are made from the texture packs `sand_03` and `palm_bark`, made smaller for phones.
 
 Theme 3 is shown as "coming soon". When a new theme needs it, only the website files change: `worker.js` now accepts any theme name.
