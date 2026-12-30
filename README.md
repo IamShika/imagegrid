@@ -1,4 +1,5 @@
-# Drive Gallery
+# [Drive Gallery](https://iamshika.github.io/imagegrid/index.html)
+# [Scatter](https://iamshika.github.io/imagegrid/scatter-collage.html)
 
 A website that shows the photos and videos from a Google Drive folder in a dark grid (like Adobe Lightroom's share pages). Your files stay in Google Drive, so there is nothing else to pay for.
 
@@ -6,7 +7,7 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 | Piece | Where | Secret? |
 |---|---|---|
-| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the theme: `theme-ethereal.js`, `theme-ethereal.css`, `anuphan-latin.woff2`, `anuphan-thai.woff2` | GitHub Pages (public) | No secrets in these files |
+| The website: `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, and the theme: `theme-ethereal.js`, `theme-ethereal.css`, `ethereal-leather.jpg`, `ethereal-paper.jpg`, `anuphan-latin.woff2`, `anuphan-thai.woff2` | GitHub Pages (public) | No secrets in these files |
 | `worker.js`, your Google API key, your PIN, your saved galleries | Cloudflare (Worker + KV) | Key and PIN are stored as **secrets** inside Cloudflare, never in a file |
 
 **What your customer can do**
@@ -42,6 +43,7 @@ Everything is free: Google Drive API, Cloudflare Workers (100,000 requests a day
 1. Free account at https://dash.cloudflare.com.
 2. **Workers & Pages → Create → Create Worker** → choose the **Hello World** starter → name it (e.g. `gallery-proxy`) → **Deploy**.
    Only `worker.js` goes here. Do **not** upload your website files to Cloudflare.
+   Do **not** connect this Worker to GitHub (Settings → Builds). Cloudflare would replace the Worker with your website files, and every customer link would stop working. If it happened: **Disconnect**, then **Deployments → ⋯ → Rollback** to an older version.
    *(If you already have the Worker from before, just open it and replace its code with the new `worker.js`.)*
 3. **Edit code** → delete everything → paste all of `worker.js` → **Deploy**.
 4. **Make the storage for your galleries (KV):**
@@ -52,7 +54,8 @@ Everything is free: Google Drive API, Cloudflare Workers (100,000 requests a day
    - **Secret** named `PIN` = your numbers, e.g. `482913` (**6 or more digits** is safer)
    - **Text** named `ALLOWED_ORIGINS` = `https://YOURNAME.github.io` (no `/` at the end, no repo name)
 6. Copy your Worker address (`https://gallery-proxy.YOURNAME.workers.dev`).
-7. Quick test: open `https://gallery-proxy.YOURNAME.workers.dev/?id=test1234`. You should see `{"error":{"status":404,"reason":"galleryNotFound"}}`. That means the Worker is alive and the storage is connected.
+7. Quick test: open `https://gallery-proxy.YOURNAME.workers.dev/out/test1234`. `Gallery not found` means the newest Worker is live. `badFolderId` means an old version is still running.
+   Then open `https://gallery-proxy.YOURNAME.workers.dev/?id=test1234`. You should see `{"error":{"status":404,"reason":"galleryNotFound"}}`. That means the Worker is alive and the storage is connected.
 
 The names in Cloudflare's menus change from time to time, so they may look a little different. The steps are the same.
 
@@ -60,7 +63,7 @@ The names in Cloudflare's menus change from time to time, so they may look a lit
 
 1. Open `config.js` and check `WORKER_URL` is your Worker address. Fill in your studio name, Instagram, LINE and email.
 2. Create a **Public** repository (e.g. `gallery`).
-3. Upload `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, `README.md`, the two `theme-ethereal` files and the two `anuphan` font files, then **Commit changes**. Do not upload `worker.js`.
+3. Upload `index.html`, `style.css`, `lang.js`, `app.js`, `config.js`, `README.md`, the two `theme-ethereal` files, the two `ethereal` pictures and the two `anuphan` font files, then **Commit changes**. Do not upload `worker.js`.
 4. **Settings → Pages → Branch: `main` / `(root)` → Save.**
 5. After a minute your site is live at `https://YOURNAME.github.io/gallery/`.
 
@@ -121,13 +124,13 @@ Photos can't be downloaded inside these apps, so the gallery helps the customer 
 In the gallery maker, turn on **Overdriven Theme** and choose one from the list. It replaces the whole customer page of that link. Every link has its own setting, and links without a theme don't change.
 
 **Ethereal** (theme 1)
-- **Intro, 5 seconds:** a picture book opens. The first three pages show photos and turn slowly, then the pages race by in five colors taken from those photos, with motion blur. The book closes, drops away, and the photos slide in.
-- Page 1 is the **Background picture** you choose. Pages 2 and 3 come from further on in the folder. Only these three photos are loaded for the intro.
+- **Intro, 5 seconds:** a leather photo album opens. The first three pages turn slowly, then the pages race by with motion blur, tinted with five colors taken from the photos. Loose prints and petals fly out. The book closes, drops away, and the photos are dealt into their places.
+- The large photo on page 1 is the **Background picture** you choose. The others are spread over the whole folder: up to 26 small copies, only 4 when the customer's phone is set to save data. They come through your Worker, so one intro uses about 26 of your 100,000 free requests a day.
 - It plays once per visit and can be skipped. It doesn't play inside LINE or Instagram, because those customers are sent to their own browser first.
 - The layout, darkness and blur settings are not used while a theme is on. They are kept for when you turn it off.
-- **Weak phones** get fewer petals. Phones set to "reduce motion" get a still page without the book. If the theme files are missing, the customer gets the normal page.
+- **Weak phones** get less motion blur, fewer petals and a softer picture. If a phone can't draw the book at all, it goes straight to the photos. Phones set to "reduce motion" get a still page without the book. If the theme files are missing, the customer gets the normal page.
 - The look is inspired by the mood of the song. No music is played, because the song is copyrighted.
-- The letters are Anuphan (free, SIL Open Font License).
+- The letters are Anuphan (free, SIL Open Font License). The leather and paper are made from the texture packs `Leather031` and `Paper002`, made smaller for phones.
 
 Themes 2 and 3 are shown as "coming soon".
 

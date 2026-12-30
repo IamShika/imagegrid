@@ -70,6 +70,15 @@ html:has(.th-ethereal) {
 .th-ethereal .pill.active .heart-icon path { fill: #d4566d; stroke: #d4566d; }
 .th-ethereal .pill svg { width: 20px; height: 20px; } .th-ethereal .help svg { width: 23px; height: 23px; }
 .th-ethereal .heart-icon path { stroke-width: 1.6; }
+.th-ethereal #favCount { display: inline-block; }
+.th-ethereal .pill, .th-ethereal .btn, .th-ethereal .icon-btn { transition: background .25s, color .25s, transform .35s var(--settle); }
+.th-ethereal .pill:active, .th-ethereal .btn:active, .th-ethereal .icon-btn:active { transform: scale(.95); }
+@media (hover: hover) {
+  .th-ethereal .pill svg { transition: transform .5s var(--settle); }
+  .th-ethereal #btnFavFilter:hover svg { transform: scale(1.18); }
+  .th-ethereal #btnDownloadAll:hover svg { transform: translateY(3px); }
+  .th-ethereal #btnHelp:hover svg { transform: rotate(14deg); }
+}
 @media (max-width: 520px) { .th-ethereal .pill { font-size: 15px; } .th-ethereal .pill .lbl { display: none; } }
 
 /* ---------- Title: like a subtitle in a film ---------- */
@@ -98,9 +107,23 @@ html:has(.th-ethereal) {
   .layout-spreads .lean-left { margin-right: 24%; } .layout-spreads .lean-right { margin-left: 24%; }
 }
 @media (max-width: 800px) { .th-ethereal .hero, .th-head { padding-left: 14px; padding-right: 14px; } }
-/* like turning the focus ring of a lens */
-.layout-spreads .tile img { opacity: 0; filter: blur(16px); transform: scale(1.07); transition: opacity .5s ease-out, filter 1.15s var(--settle), transform 1.5s var(--settle); }
-.layout-spreads .spread.in .tile img.loaded { opacity: 1; filter: blur(0); transform: none; }
+/* A row floats up when it reaches the screen, and its photos develop one after another: pale and soft first, then true colors.
+   (Only after the book is gone: behind it nobody would see it.) */
+.layout-spreads .tile { transition: transform 1.3s var(--settle); }
+.layout-spreads .spread:not(.in) .tile { transform: translateY(46px); }
+.layout-spreads .tile:nth-child(2) { --d: .09s; } .layout-spreads .tile:nth-child(3) { --d: .18s; }
+.layout-spreads .tile:nth-child(4) { --d: .27s; } .layout-spreads .tile:nth-child(n+5) { --d: .36s; }
+.layout-spreads .tile img { opacity: 0; transition: transform 1.2s var(--settle); }
+body:not(.th-dark) .layout-spreads .spread.in .tile img.loaded { opacity: 1; animation: th-develop 1.5s var(--settle) var(--d, 0s) backwards; }
+@keyframes th-develop { from { opacity: 0; filter: blur(14px) brightness(1.9) sepia(.55) saturate(.4); transform: scale(1.08); } 35% { opacity: 1; } }
+/* the narrow rows drift a little sideways while you scroll */
+@supports (animation-timeline: view()) {
+  .lean-left > ul { animation: th-drift linear both; animation-timeline: view(); }
+  .lean-right > ul { --far: -8%; animation: th-drift linear both; animation-timeline: view(); }
+  .th-ethereal .hero { animation: th-away linear both; animation-timeline: scroll(root); animation-range: 0 60vh; }
+}
+@keyframes th-drift { to { transform: translateX(var(--far, 8%)); } }     /* always into the empty side, never off the screen */
+@keyframes th-away { to { transform: translateY(90px); opacity: 0; } }
 .layout-spreads .spread.in .tile:hover img.loaded { transform: scale(1.02); }
 .layout-spreads .tile .name { font-size: 13px; padding: 26px 48px 10px 12px; color: var(--cream); background: linear-gradient(transparent, rgba(12, 22, 16, .72)); }
 .layout-spreads .tile .badge { background: rgba(20, 32, 25, .78); }
@@ -111,17 +134,19 @@ html:has(.th-ethereal) {
 .layout-spreads .tile .fav:active svg { transform: scale(.8); }
 @media (hover: hover) { .layout-spreads .tile .fav:not(.on) { opacity: 0; } .layout-spreads .tile:hover .fav, .layout-spreads .tile .fav:focus-visible { opacity: 1; } }
 
-/* after the book: the rows slide in from both sides */
-.th-enter .spread { animation: th-from-left 1.35s var(--settle) backwards; }
-.th-enter .spread:nth-child(even) { animation-name: th-from-right; }
-.th-enter .spread:nth-child(2) { animation-delay: .10s; } .th-enter .spread:nth-child(3) { animation-delay: .20s; }
-.th-enter .spread:nth-child(4) { animation-delay: .30s; } .th-enter .spread:nth-child(n+5) { animation-delay: .38s; }
-.th-enter .hero > * { animation: th-title 1.5s var(--settle) backwards; }
-.th-enter .hero > :nth-child(2) { animation-delay: .12s; } .th-enter .hero > :nth-child(3) { animation-delay: .2s; }
-.th-enter .topbar { animation: th-dock 1.1s var(--settle) .55s backwards; }
+/* after the book: photos are dealt from where it went down, each one spins into its place (numbers come from theme-ethereal.js) */
+.th-enter .tile.dealt { z-index: 1; animation: th-deal 1.45s var(--settle) var(--dd) backwards; }
+@keyframes th-deal { from { transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--dr)) scale(.42); box-shadow: 0 30px 60px rgba(4, 10, 7, .7); } }
+/* the title: light passes over it. The extra space keeps Thai tone marks inside the mask */
+.th-ethereal .hero h1 { padding: .2em .1em .2em 0; margin: -.2em 0; }
+.th-enter .hero h1 {
+  -webkit-mask: linear-gradient(100deg, #000 42%, transparent 58%) 0 0 / 300% 100%; mask: linear-gradient(100deg, #000 42%, transparent 58%) 0 0 / 300% 100%;
+  animation: th-light 2s cubic-bezier(.3, .6, .3, 1) .15s backwards;
+}
+@keyframes th-light { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } }
+.th-enter .hero p { animation: th-title 1.5s var(--settle) .55s backwards; } .th-enter .hero p + p { animation-delay: .7s; }
+.th-enter .topbar { animation: th-dock 1.1s var(--settle) .7s backwards; }
 .th-ethereal #gallery { overflow: hidden; }             /* sliding rows must not make the page wider */
-@keyframes th-from-left { from { transform: translate3d(-105vw, 0, 0) rotate(-1.5deg); } }
-@keyframes th-from-right { from { transform: translate3d(105vw, 0, 0) rotate(1.5deg); } }
 @keyframes th-title { from { opacity: 0; filter: blur(12px); } }
 @keyframes th-dock { from { transform: translateY(110px); } }
 
@@ -131,7 +156,7 @@ html:has(.th-ethereal) {
 .th-ethereal .contact .row { gap: 10px; }
 
 /* ---------- Buttons on the evening ---------- */
-.th-ethereal .btn { min-height: 44px; padding: 11px 20px; border-radius: 22px; font-size: 15px; font-weight: 500; line-height: 1.4; transition: background .25s; }
+.th-ethereal .btn { min-height: 44px; padding: 11px 20px; border-radius: 22px; font-size: 15px; font-weight: 500; line-height: 1.4; }
 .th-ethereal .contact .btn { background: #1d2b24; color: var(--cream); border: 1px solid var(--hair); }
 .th-ethereal .contact .btn:hover { background: var(--panel-2); }
 
@@ -167,6 +192,13 @@ html:has(.th-ethereal) {
   background-image: linear-gradient(90deg, rgba(90, 58, 46, .20), rgba(90, 58, 46, 0) 34px);     /* the fold of the book */
 }
 @keyframes th-page { from { transform: perspective(1500px) rotateY(-62deg); } }
+.th-ethereal .modal { animation: th-fade .35s ease-out; }
+@keyframes th-fade { from { background-color: transparent; } }
+/* what is written on the page appears line by line */
+.th-ethereal .modal-box > * { animation: th-line .7s var(--settle) .16s backwards; }
+.th-ethereal .modal-box > :nth-child(2) { animation-delay: .22s; } .th-ethereal .modal-box > :nth-child(3) { animation-delay: .28s; }
+.th-ethereal .modal-box > :nth-child(4) { animation-delay: .34s; } .th-ethereal .modal-box > :nth-child(n+5) { animation-delay: .40s; }
+@keyframes th-line { from { opacity: 0; transform: translateY(14px); } }
 .th-ethereal .modal-box h2 { font-size: 25px; font-weight: 500; letter-spacing: -.01em; }
 .th-ethereal .modal-box textarea { background: var(--bg); font: 14px/1.6 Anuphan, "Noto Sans Thai", sans-serif; }
 .th-ethereal .modal .btn { background: var(--panel-2); color: var(--ink); }
@@ -236,4 +268,5 @@ html:has(.th-ethereal) {
 
 @media (prefers-reduced-motion: reduce) {
   .th-ethereal *, .th-ethereal *::before, .th-ethereal *::after { animation: none !important; transition: none !important; }
+  .layout-spreads .spread .tile { transform: none !important; }
 }

@@ -303,18 +303,25 @@
     return themeLoads[name];
   }
 
-  // The three photos in the book intro: the background picture you chose (or the first photo), then two from further on
+  // The photos in the book intro: the background picture you chose (or the first photo), then others from the whole folder.
+  // Customers who save data get only 4.
   function bookPhotos() {
     const photos = items.filter((f) => !isVideo(f));
     const first = photos.find((f) => f.id === G.P.bg) || photos[0];
-    return [...new Set([first, photos[Math.floor(photos.length / 3)], photos[Math.floor((photos.length * 2) / 3)]])].filter(Boolean);
+    const n = Math.min(photos.length, navigator.connection && navigator.connection.saveData ? 4 : 26);
+    return [...new Set([first, ...Array.from({ length: n }, (_, i) => photos[Math.floor((i * photos.length) / n)])])].filter(Boolean).slice(0, 26);
   }
   function themeIntro(bookCode) {
+    // The first photo is large, the next ones medium, and the ones that race by are tiny (about 10 KB each)
+    const address = (f, i) => {
+      const w = i ? (i < 12 ? 400 : 240) : 800;
+      return bookCode ? base() + '/page/' + bookCode + '/' + f.id + '?w=' + w : thumb(f, w);
+    };
     return theme.intro({
       title: G.P.showTitle ? G.title || t('gallery') : '',
       by: G.P.showBy ? G.by : '',
       skip: t('tip.skip'),
-      photos: bookPhotos().map((f) => (bookCode ? base() + '/page/' + bookCode + '/' + f.id : thumb(f, 800))),
+      photos: bookPhotos().map(address),
     });
   }
   // Once per visit: not again after a reload, and not inside LINE/Instagram, where the customer is about to leave
