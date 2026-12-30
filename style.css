@@ -266,6 +266,21 @@ body.noscroll { overflow: hidden; }
 .btn.wide { width: 100%; }
 .row.tight { margin-top: 0; }
 
+/* "Overdriven Theme" switch in the gallery maker */
+.themed .no-theme { display: none; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: 15px; font-weight: 700; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch i { flex-shrink: 0; width: 48px; height: 28px; padding: 3px; border-radius: 14px; background: #555; transition: background .2s; }
+.switch i::after { content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s ease-out; }
+.switch input:checked + i { background: var(--accent); }
+.switch input:checked + i::after { transform: translateX(20px); }
+.switch input:focus-visible + i { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.theme-group .hint { margin: 6px 0 0; }
+.theme-group select {
+  width: 100%; margin-top: 14px; padding: 11px 14px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 15px;
+}
+
 /* ---------- PIN screen ---------- */
 .pin-box { max-width: 380px; margin: 60px auto 0; }
 .pin-box h1 { margin: 0 0 6px; font-size: 28px; }

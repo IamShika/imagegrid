@@ -15,6 +15,7 @@
 
   // ---------- Default look (you can change these in config.js under DEFAULTS) ----------
   const LAYOUTS = ['grid', 'square', 'column', 'oneup'];
+  const THEMES = ['ethereal'];      // Overdriven Themes. Each one lives in theme-NAME.js and theme-NAME.css
   const D = Object.assign(
     { layout: 'grid', cols: 4, colsPhone: 2, gap: 6, dim: 50, blur: 0 },
     cfg.DEFAULTS || {}
@@ -51,6 +52,7 @@
   let statusState = '';      // '' | 'loading' | 'nofavs'
   let previewDevice = null;  // in the maker's preview: 'desktop' or 'phone'
   let adminRefresh = () => {};
+  let theme = null;          // the running Overdriven Theme (null = the normal page)
   let tipStep = 0;           // which first-visit tip is showing (0 = none)
 
   // ============================================================
@@ -203,6 +205,7 @@
       title: s.t || '',
       by: s.by || '',
       P: {
+        theme:     THEMES.includes(s.th) ? s.th : '',
         layout:    LAYOUTS.includes(s.l) ? s.l : D.layout,
         cols:      clamp(s.c, D.cols, 1, 8),             // photos per row on a computer
         colsPhone: clamp(s.m, D.colsPhone, 1, 4),        // photos per row on a phone
@@ -279,6 +282,51 @@
     setTimeout(() => (button.textContent = t(label)), 2500);
   }
 
+  // ============================================================
+  //  OVERDRIVEN THEMES
+  //  A theme replaces the whole customer page. Its two files are only downloaded when a gallery uses it.
+  //  If they can't be loaded, the customer simply gets the normal page.
+  // ============================================================
+  const themeLoads = {};
+  function loadTheme(name) {
+    if (!THEMES.includes(name)) return Promise.resolve(null);
+    if (!themeLoads[name]) {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = 'theme-' + name + '.css';
+      const js = document.createElement('script');
+      js.src = 'theme-' + name + '.js';
+      const loaded = (el) => new Promise((ok, no) => { el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+      themeLoads[name] = Promise.all([loaded(css), loaded(js)])
+        .then(() => window.GalleryThemes[name])
+        .catch(() => { css.remove(); return null; });
+    }
+    return themeLoads[name];
+  }
+
+  // The three photos in the book intro: the background picture you chose (or the first photo), then two from further on
+  function bookPhotos() {
+    const photos = items.filter((f) => !isVideo(f));
+    const first = photos.find((f) => f.id === G.P.bg) || photos[0];
+    return [...new Set([first, photos[Math.floor(photos.length / 3)], photos[Math.floor((photos.length * 2) / 3)]])].filter(Boolean);
+  }
+  function themeIntro(bookCode) {
+    return theme.intro({
+      title: G.P.showTitle ? G.title || t('gallery') : '',
+      by: G.P.showBy ? G.by : '',
+      skip: t('tip.skip'),
+      photos: bookPhotos().map((f) => (bookCode ? base() + '/page/' + bookCode + '/' + f.id : thumb(f, 800))),
+    });
+  }
+  // Once per visit: not again after a reload, and not inside LINE/Instagram, where the customer is about to leave
+  function introWanted() {
+    if (inApp) return false;
+    try {
+      if (sessionStorage.getItem('intro:' + code)) return false;
+      sessionStorage.setItem('intro:' + code, '1');
+    } catch (_) {}
+    return true;
+  }
+
   async function initGallery() {
     $('brand').textContent = cfg.DEFAULT_STUDIO_NAME || t('gallery');
     if (isPreview) { initPreview(); return; }
@@ -295,6 +343,10 @@
     $('gallery').hidden = false;
     statusState = 'loading'; renderStatus();
 
+    // The link already says which theme to expect, so start in that look instead of flashing the normal page
+    theme = await loadTheme(params.get('th'));
+    if (theme) theme.start(true);
+
     let data, view;
     try {
       if (code) {
@@ -307,20 +359,28 @@
         const e = new Error('No gallery'); e.reason = 'galleryNotFound'; e.status = 404; throw e;
       }
     } catch (e) {
+      if (theme) { theme.stop(); theme = null; }
       showMessage(errPrefix(e));
       return;
     }
 
     L.hintCountry(data.country);                   // Thai visitors get Thai
-    if (!data.files.length) { showMessage('err.empty'); return; }
-    statusState = '';
+    if (!data.files.length) { if (theme) { theme.stop(); theme = null; } showMessage('err.empty'); return; }
     try {
+      const wanted = await loadTheme(view.P.theme);
+      if (theme && theme !== wanted) theme.stop();           // the theme was switched off after the link was made
+      theme = wanted;
+      const book = theme && introWanted();
+      if (theme) theme.start(!!book);
+      statusState = '';
       applyView(view, data.files);
       initPicks();
       setupInApp(data.out);
+      if (book) await themeIntro(G.code);
       startTips();
     } catch (e) {
       // Never leave the customer on "Loading": say what went wrong
+      if (theme) { theme.stop(); theme = null; }
       showMessage('err.render', (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)));
     }
   }
@@ -329,11 +389,23 @@
   function initPreview() {
     document.body.classList.add('preview-mode');
     $('gallery').hidden = false;
-    window.addEventListener('message', (e) => {
+    let started = null;                                      // the theme this preview was opened with
+    let ready = false, latest = null;
+    window.addEventListener('message', async (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'gallery-preview' || !e.data.settings) return;
       previewDevice = e.data.device || null;
       statusState = '';
-      applyView(viewFrom(e.data.settings, null), e.data.files);   // files are only sent when they change
+      const view = viewFrom(e.data.settings, null);
+      if (started !== null && started !== view.P.theme) { location.reload(); return; }   // theme switched: start fresh
+      latest = view;
+      if (started === null) {
+        started = view.P.theme;
+        theme = await loadTheme(started);
+        if (theme) theme.start(true);
+        ready = true;
+        applyView(latest, e.data.files);
+        if (theme && items.length) themeIntro(e.data.code);
+      } else if (ready) applyView(view, e.data.files);        // files are only sent when they change
     });
     parent.postMessage({ type: 'preview-ready' }, location.origin);
   }
@@ -342,6 +414,7 @@
   function applyView(v, files) {
     const prev = G;
     G = v;
+    if (theme) G.P.layout = 'spreads';                       // themes have their own way of showing the photos
     if (files) { items = files; items.forEach((f) => { f.ratio = ratioOf(f); }); }
     if (!items.length) return;
 
@@ -352,7 +425,7 @@
     $('gallery').hidden = false;
     renderHeader();
     renderStatus();
-    setupBackground();
+    if (!theme) setupBackground();
     $('btnDownloadAll').hidden = !(G.P.allowDl && cfg.SHOW_DOWNLOAD_ALL !== false && G.folderId);
     $('btnDlHelp').hidden = isPreview;
     setActions(true);
@@ -417,10 +490,8 @@
 
   // Tell the grid how many photos per row, and how big the gaps are
   // How many photos per row right now (computer vs phone)
-  function currentCols() {
-    const desktop = previewDevice ? previewDevice === 'desktop' : window.innerWidth > 800;
-    return desktop ? G.P.cols : G.P.colsPhone;
-  }
+  const isWide = () => (previewDevice ? previewDevice === 'desktop' : window.innerWidth > 800);
+  function currentCols() { return isWide() ? G.P.cols : G.P.colsPhone; }
 
   function applyLayout() {
     const grid = $('grid');
@@ -441,6 +512,7 @@
     }
     // Column layout is built from separate columns, so a new column count means drawing them again
     if (P.layout === 'column' && grid.dataset.cols !== String(cols)) renderGrid(true);
+    if (P.layout === 'spreads' && grid.dataset.wide !== String(isWide())) renderGrid(true);
   }
 
   let resizeTimer = null;
@@ -489,6 +561,7 @@
         grid.appendChild(col);
       }
     }
+    grid.dataset.wide = String(isWide());
     applyLayout();            // sets columns, spacing and row height before the first photos appear
     renderMore();
     while (shown < want && shown < visible.length) renderMore();
@@ -499,6 +572,7 @@
   function renderMore() {
     const grid = $('grid');
     const end = Math.min(shown + BATCH, visible.length);
+    if (G.P.layout === 'spreads') { renderSpreads(grid, end); return; }
     const thumbW = thumbWidth();
     const lists = G.P.layout === 'column' ? grid.querySelectorAll('.col > ul') : null;
     const frag = lists ? null : document.createDocumentFragment();
@@ -515,6 +589,33 @@
     }
     if (frag) grid.appendChild(frag);
     shown = end;
+    $('more').hidden = shown >= visible.length;
+  }
+
+  // Themes: rows that change in height like the pages of a photo book. No photo is ever cropped.
+  // Each number is how wide a row should be compared to its height, so 1.2 is one big photo and 5 is a low strip.
+  const RHYTHM = { true: [3.4, 4.6, 2.4, 4, 5.2], false: [1.3, 2.3, 1.2, 1.9, 2.6] };
+  function renderSpreads(grid, end) {
+    const wide = isWide();
+    const full = (grid.clientWidth || window.innerWidth) * Math.min(window.devicePixelRatio || 1, 2);
+    while (shown < end) {
+      const n = grid.children.length;
+      const goal = RHYTHM[wide][n % 5];
+      let last = shown, sum = 0;
+      while (last < visible.length && sum < goal * 0.8) sum += visible[last++].ratio;
+
+      const row = document.createElement('li');
+      row.className = 'spread' + (n % 5 === 2 ? (n % 2 ? ' lean-right' : ' lean-left') : '');
+      const ul = document.createElement('ul');
+      if (sum < goal * 0.8) ul.style.width = Math.max(40, (sum / goal) * 100) + '%';   // a short last row isn't blown up
+      for (; shown < last; shown++) {
+        const w = Math.ceil(((visible[shown].ratio / sum) * full) / 80) * 80;
+        ul.appendChild(makeTile(visible[shown], shown, Math.min(1200, Math.max(240, w))));
+      }
+      row.appendChild(ul);
+      grid.appendChild(row);
+      theme.watch(row);
+    }
     $('more').hidden = shown >= visible.length;
   }
 
@@ -1108,7 +1209,26 @@
   const lb = $('lightbox');
   const stage = $('lbStage');
 
+  // Themes: the photo itself grows from the page into the viewer, and shrinks back (where the browser can do that)
+  const tileImg = (i) => document.querySelector('.tile[data-i="' + i + '"] img');
+  function morph(from, change, to) {
+    const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!theme || !from || calm || !document.startViewTransition) { change(); return; }
+    from.style.viewTransitionName = 'photo';
+    let el = null;
+    document.startViewTransition(() => {
+      from.style.viewTransitionName = '';
+      change();
+      el = to();
+      if (el) el.style.viewTransitionName = 'photo';
+    }).finished.finally(() => { if (el) el.style.viewTransitionName = ''; });
+  }
+
   function openLightbox(i) {
+    if (theme && !lbOpen) morph(tileImg(i), () => openViewer(i), () => stage.querySelector('.lb-frame'));
+    else openViewer(i);
+  }
+  function openViewer(i) {
     if (!lbOpen) {
       lbOpen = true;
       history.pushState({ lb: 1 }, '');          // so the phone's Back button closes the viewer
@@ -1119,6 +1239,14 @@
   }
 
   function closeLightbox(fromPopState) {
+    if (!lbOpen) return;
+    const back = showFavsOnly ? null : tileImg(current);
+    morph(back && stage.querySelector('.lb-frame'), () => closeViewer(fromPopState), () => {
+      back.scrollIntoView({ block: 'nearest' });
+      return back;
+    });
+  }
+  function closeViewer(fromPopState) {
     if (!lbOpen) return;
     lbOpen = false;
     lb.hidden = true;
@@ -1159,7 +1287,14 @@
         else spin.remove();
       });
       img.src = thumb(f, 2000);
-      stage.append(spin, img);
+      if (theme) {                                           // the small photo is there at once, then the sharp one comes into focus
+        const box = document.createElement('div');
+        box.className = 'lb-frame'; box.style.setProperty('--r', f.ratio);
+        const low = document.createElement('img');
+        low.className = 'low'; low.alt = ''; low.src = (tileImg(i) || {}).currentSrc || thumb(f, 480);
+        box.append(low, img);
+        stage.append(box);
+      } else stage.append(spin, img);
     }
 
     renderLbCounter();
@@ -1247,7 +1382,7 @@
       pin: null, folderId: null, files: [], photos: [], code: null, saved: '',
       title: '', by: '', showTitle: true, showBy: true,
       layout: D.layout, cols: D.cols, colsPhone: D.colsPhone, gap: D.gap,
-      bg: 'auto', dim: D.dim, blur: D.blur, allowDl: true, desc: '',
+      bg: 'auto', dim: D.dim, blur: D.blur, allowDl: true, desc: '', themeOn: false, theme: THEMES[0],
     };
     let saving = false;
     let frameReady = false;
@@ -1336,7 +1471,7 @@
         f: S.folderId, t: S.title.trim(), by: S.by.trim(), d: S.desc.trim(),
         st: S.showTitle, sa: S.showBy, dl: S.allowDl,
         l: S.layout, c: S.cols, m: S.colsPhone, g: S.gap,
-        bg: S.bg, dim: S.dim, bl: S.blur,
+        bg: S.bg, dim: S.dim, bl: S.blur, th: S.themeOn ? S.theme : '',
       };
     }
 
@@ -1345,6 +1480,7 @@
       $('inShowTitle').checked = S.showTitle; $('inShowBy').checked = S.showBy; $('inDl').checked = S.allowDl;
       $('inC').value = S.cols; $('inM').value = S.colsPhone; $('inG').value = S.gap;
       $('inDim').value = S.dim; $('inBl').value = S.blur;
+      $('inThemeOn').checked = S.themeOn; $('inTheme').value = S.theme;
     }
 
     function resetForm() {
@@ -1352,7 +1488,7 @@
         folderId: null, files: [], photos: [], code: null, saved: '',
         title: '', by: cfg.DEFAULT_STUDIO_NAME || '', showTitle: true, showBy: true,
         layout: D.layout, cols: D.cols, colsPhone: D.colsPhone, gap: D.gap,
-        bg: 'auto', dim: D.dim, blur: D.blur, allowDl: true, desc: '',
+        bg: 'auto', dim: D.dim, blur: D.blur, allowDl: true, desc: '', themeOn: false, theme: THEMES[0],
       });
       $('inFolder').value = '';
       $('options').hidden = true; $('previewBox').hidden = true; $('linksBox').hidden = true;
@@ -1370,7 +1506,9 @@
       $('inTitle').disabled = !S.showTitle;
       $('inBy').disabled = !S.showBy;
       $('layoutHint').textContent = t('hint.' + S.layout);
-      $('bgHint').textContent = t('mk.bgHint', { n: S.photos.length });
+      $('bgHint').textContent = t(S.themeOn ? 'mk.bgHintTheme' : 'mk.bgHint', { n: S.photos.length });
+      $('options').classList.toggle('themed', S.themeOn);    // style.css hides the choices a theme makes by itself
+      $('themePick').hidden = !S.themeOn;
       $('rowC').hidden = S.layout === 'oneup';
       $('rowM').hidden = S.layout === 'oneup';
       document.querySelectorAll('#segLayout button').forEach((b) => b.classList.toggle('on', b.dataset.l === S.layout));
@@ -1396,7 +1534,7 @@
       if (!frameReady || !frame.contentWindow || !S.folderId) return;
       const msg = {
         type: 'gallery-preview', settings: settingsFromS(),
-        device: $('frameWrap').classList.contains('phone') ? 'phone' : 'desktop',
+        device: $('frameWrap').classList.contains('phone') ? 'phone' : 'desktop', code: S.code,
       };
       if (withFiles) msg.files = S.files;
       frame.contentWindow.postMessage(msg, location.origin);
@@ -1427,6 +1565,7 @@
     bind('inShowTitle', 'showTitle', 'check'); bind('inShowBy', 'showBy', 'check'); bind('inDl', 'allowDl', 'check');
     bind('inC', 'cols', 'num'); bind('inM', 'colsPhone', 'num'); bind('inG', 'gap', 'num');
     bind('inDim', 'dim', 'num'); bind('inBl', 'blur', 'num');
+    bind('inThemeOn', 'themeOn', 'check'); bind('inTheme', 'theme');
 
     document.querySelectorAll('#segLayout button').forEach((b) =>
       b.addEventListener('click', () => { S.layout = b.dataset.l; update(); }));
@@ -1513,6 +1652,7 @@
         const r = await admin('save', { code: S.code || undefined, settings, siteUrl: location.origin + location.pathname });
         S.code = r.code; S.saved = JSON.stringify(settings);
         showLinks();
+        if (settings.th && r.th !== settings.th) errs.save = () => t('mk.themeOld');   // the Worker is older than this page
       } catch (e) {
         const f = errText(e);
         errs.save = () => t('mk.saveFail') + ' ' + f();
@@ -1586,6 +1726,7 @@
         title: s.t || '', by: s.by || '', desc: s.d || '', showTitle: s.st !== false, showBy: s.sa !== false, allowDl: s.dl !== false,
         layout: LAYOUTS.includes(s.l) ? s.l : D.layout, cols: clamp(s.c, D.cols, 1, 8), colsPhone: clamp(s.m, D.colsPhone, 1, 4), gap: clamp(s.g, D.gap, 0, 24),
         bg: s.bg || 'auto', dim: clamp(s.dim, D.dim, 0, 90), blur: clamp(s.bl, D.blur, 0, 20),
+        themeOn: THEMES.includes(s.th), theme: THEMES.includes(s.th) ? s.th : THEMES[0],
       });
       $('inFolder').value = 'https://drive.google.com/drive/folders/' + s.f;
       syncInputs();
@@ -1633,6 +1774,7 @@
     dl: chip($('btnDownloadAll').querySelector('svg').outerHTML),
     help: chip($('btnHelp').querySelector('svg').outerHTML),
     send: chip(t('send'), 'blue'),
+    where: t(theme ? 'g.where.bottom' : 'g.where.top'),
   });
 
   // Only what this customer can really use, for the device they are holding

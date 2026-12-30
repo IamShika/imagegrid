@@ -105,7 +105,22 @@
                 <input id="inBy" type="text" maxlength="60" data-i18n-ph="mk.byPh" placeholder="e.g. Miracle Studio">
               </div>
 
-              <div class="group">
+              <div class="group theme-group">
+                <label class="switch"><span data-i18n="mk.theme">Overdriven Theme</span>
+                  <input type="checkbox" role="switch" id="inThemeOn"><i aria-hidden="true"></i>
+                </label>
+                <p class="hint" data-i18n="mk.themeHint">Replaces the whole customer page of this link with a special design.</p>
+                <div id="themePick" hidden>
+                  <select id="inTheme" data-i18n-aria="mk.theme" aria-label="Overdriven Theme">
+                    <option value="ethereal">Ethereal</option>
+                    <option value="" disabled data-i18n="mk.theme2">Theme 2 (coming soon)</option>
+                    <option value="" disabled data-i18n="mk.theme3">Theme 3 (coming soon)</option>
+                  </select>
+                  <p class="hint" data-i18n="mk.themeEthereal">A picture book opens, then photos come into focus among falling petals.</p>
+                </div>
+              </div>
+
+              <div class="group no-theme">
                 <div class="group-title" data-i18n="mk.layout">Layout</div>
                 <div class="seg" id="segLayout">
                   <button type="button" data-l="grid" data-i18n="layout.grid">Photo Grid</button>
@@ -129,10 +144,10 @@
                 <div class="group-title" data-i18n="mk.bg">Background picture</div>
                 <p class="hint" id="bgHint"></p>
                 <div id="bgPicker" class="bg-picker"></div>
-                <label class="range"><span data-i18n="mk.dim">Darkness</span> <b id="vDim"></b>
+                <label class="range no-theme"><span data-i18n="mk.dim">Darkness</span> <b id="vDim"></b>
                   <input id="inDim" type="range" min="0" max="90" step="5">
                 </label>
-                <label class="range"><span data-i18n="mk.blur">Blur</span> <b id="vBl"></b>
+                <label class="range no-theme"><span data-i18n="mk.blur">Blur</span> <b id="vBl"></b>
                   <input id="inBl" type="range" min="0" max="20" step="1">
                 </label>
               </div>

@@ -1,5 +1,4 @@
-# [Drive Gallery](https://iamshika.github.io/imagegrid/)
-# [Collage Maker](https://iamshika.github.io/imagegrid/scatter-collage.html)
+# Drive Gallery
 
 A website that shows the photos and videos from a Google Drive folder in a dark grid (like Adobe Lightroom's share pages). Your files stay in Google Drive, so there is nothing else to pay for.
 
@@ -7,7 +6,7 @@ A website that shows the photos and videos from a Google Drive folder in a dark 
 
 | Piece | Where | Secret? |
 |---|---|---|
-| The website: `index.html`, `style.css`, `lang.js`, `zip.js`, `app.js`, `config.js` | GitHub Pages (public) | No secrets in these files |
+| The website: `index.html`, `style.css`, `lang.js`, `zip.js`, `app.js`, `config.js`, and the theme: `theme-ethereal.js`, `theme-ethereal.css`, `anuphan-latin.woff2`, `anuphan-thai.woff2` | GitHub Pages (public) | No secrets in these files |
 | `worker.js`, your Google API key, your PIN, your saved galleries | Cloudflare (Worker + KV) | Key and PIN are stored as **secrets** inside Cloudflare, never in a file |
 
 **What your customer can do**
@@ -61,7 +60,7 @@ The names in Cloudflare's menus change from time to time, so they may look a lit
 
 1. Open `config.js` and check `WORKER_URL` is your Worker address. Fill in your studio name, Instagram, LINE and email.
 2. Create a **Public** repository (e.g. `gallery`).
-3. Upload `index.html`, `style.css`, `lang.js`, `zip.js`, `app.js`, `config.js`, `README.md`, then **Commit changes**. Do not upload `worker.js`.
+3. Upload `index.html`, `style.css`, `lang.js`, `zip.js`, `app.js`, `config.js`, `README.md`, the two `theme-ethereal` files and the two `anuphan` font files, then **Commit changes**. Do not upload `worker.js`.
 4. **Settings → Pages → Branch: `main` / `(root)` → Save.**
 5. After a minute your site is live at `https://YOURNAME.github.io/gallery/`.
 
@@ -109,6 +108,21 @@ Photos can't be downloaded inside these apps, so the gallery helps the customer 
 **Favorites come along.** When the customer leaves the app, their picks travel inside the link itself (up to 250 photos), so nothing depends on what the app remembers. As a backup, the Worker also keeps each customer's list for 90 days (up to 3,000 photos). For more than 250 picks only that backup is used, and it can be up to a minute behind.
 
 - A link copied with **Copy link** contains the customer's picks. Anyone who opens it sees the same picks. Always send customers your own original link.
+
+## Overdriven Themes
+
+In the gallery maker, turn on **Overdriven Theme** and choose one from the list. It replaces the whole customer page of that link. Every link has its own setting, and links without a theme don't change.
+
+**Ethereal** (theme 1)
+- **Intro, 5 seconds:** a picture book opens. The first three pages show photos and turn slowly, then the pages race by in five colors taken from those photos, with motion blur. The book closes, drops away, and the photos slide in.
+- Page 1 is the **Background picture** you choose. Pages 2 and 3 come from further on in the folder. Only these three photos are loaded for the intro.
+- It plays once per visit and can be skipped. It doesn't play inside LINE or Instagram, because those customers are sent to their own browser first.
+- The layout, darkness and blur settings are not used while a theme is on. They are kept for when you turn it off.
+- **Weak phones** get fewer petals. Phones set to "reduce motion" get a still page without the book. If the theme files are missing, the customer gets the normal page.
+- The look is inspired by the mood of the song. No music is played, because the song is copyrighted.
+- The letters are Anuphan (free, SIL Open Font License).
+
+Themes 2 and 3 are shown as "coming soon".
 
 ## The customer guide
 

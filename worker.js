@@ -22,6 +22,7 @@ const FIELDS =
 
 const CODE_CHARS = 'abcdefghijkmnpqrstuvwxyz23456789';     // no confusing letters (l, o, 0, 1)
 const LAYOUTS = ['grid', 'square', 'column', 'oneup'];
+const THEMES = ['ethereal'];                               // Overdriven Themes the website has
 const ID_RE = /^[A-Za-z0-9_-]{10,100}$/;                    // Drive folder / file ids
 const CODE_RE = /^[a-z0-9]{6,16}$/;
 const PICK_ID_RE = /^[a-z0-9]{10,20}$/;                     // a customer's "picks id" (random, made by the website)
@@ -76,6 +77,9 @@ export default {
       if (m) return openOutside(m[1], env, url, request);
       m = path.match(/^\/img\/([a-z0-9]{6,16})$/);
       if (m) return shareImage(m[1], env, request, ctx);
+      // A photo for the pages of the book intro (Overdriven Theme)
+      m = path.match(/^\/page\/([a-z0-9]{6,16})\/([A-Za-z0-9_-]{10,100})$/);
+      if (m) return bookPage(m[1], m[2], env, request, ctx);
       // The download button is a plain link (?dl=1), so the phone's browser saves the file straight away
       // (the Google Drive app does not get a chance to open it)
       m = path.match(/^\/file\/([a-z0-9]{6,16})\/([A-Za-z0-9_-]{10,100})$/);
@@ -225,7 +229,7 @@ async function picks(request, url, env, reply) {
 
 // What customers are allowed to see about a gallery
 function publicSettings(rec) {
-  const s = { t: rec.t, by: rec.by, st: rec.st, sa: rec.sa, l: rec.l, c: rec.c, m: rec.m, g: rec.g, bg: rec.bg, dim: rec.dim, bl: rec.bl, dl: rec.dl };
+  const s = { th: rec.th || '', t: rec.t, by: rec.by, st: rec.st, sa: rec.sa, l: rec.l, c: rec.c, m: rec.m, g: rec.g, bg: rec.bg, dim: rec.dim, bl: rec.bl, dl: rec.dl };
   if (rec.dl) s.f = rec.f;                                       // the Drive folder is only needed for "Download all"
   return s;
 }
@@ -347,7 +351,7 @@ async function admin(request, env, reply, allowList, openToAll) {
       const now = Date.now();
       const rec = { ...s, u: site, ts: old ? old.ts : now, up: now };
       await env.GALLERIES.put('g:' + code, JSON.stringify(rec), { metadata: { t: s.t, by: s.by, ts: rec.ts } });
-      return reply({ code });
+      return reply({ code, th: s.th });                            // the site checks that the theme was really kept
     }
 
     case 'list': {
@@ -408,6 +412,7 @@ function cleanSettings(s) {
     f: s.f,
     t: str(s.t, 80), by: str(s.by, 60), d: str(s.d, 140),
     st: bool(s.st, true), sa: bool(s.sa, true), dl: bool(s.dl, true),
+    th: THEMES.includes(s.th) ? s.th : '',
     l: LAYOUTS.includes(s.l) ? s.l : 'grid',
     c: int(s.c, 4, 1, 8), m: int(s.m, 2, 1, 4), g: int(s.g, 6, 0, 24),
     bg, dim: int(s.dim, 50, 0, 90), bl: int(s.bl, 0, 0, 20),
@@ -430,6 +435,9 @@ function cleanSite(raw, allowList, openToAll) {
 //  LINE (and Facebook, Instagram, ...) read the tags below to draw the preview card:
 //  banner picture + title + small text. People are sent on to the real gallery at once.
 // ============================================================
+// The gallery's address. The theme's name goes along, so the page can start in the right look while it loads.
+const galleryAddress = (rec, code) => rec.u + '?id=' + code + (rec.th ? '&th=' + rec.th : '');
+
 // "Open in browser" from inside Instagram, Facebook, TikTok...
 // Those apps only leave their own browser for a REDIRECT to a special address:
 //   Android:              intent://...          (opens the phone's normal browser)
@@ -439,7 +447,7 @@ async function openOutside(code, env, url, request) {
   const rec = await getRecord(env, code, true);
   if (!rec) return new Response('Gallery not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
-  let target = rec.u + '?id=' + code;
+  let target = galleryAddress(rec, code);
   const p = url.searchParams.get('p') || '';                       // the customer's picks id
   const k = url.searchParams.get('k') || '';                       // the picked photos themselves (8 letters each)
   if (PICK_ID_RE.test(p)) target += '&p=' + p;
@@ -461,7 +469,7 @@ async function sharePage(code, env, url) {
   }
   const title = rec.t && rec.by ? rec.t + ' by ' + rec.by : rec.t || rec.by || 'Gallery';
   const desc = rec.d || DEFAULT_DESC;
-  const target = rec.u + '?id=' + code;
+  const target = galleryAddress(rec, code);
   const image = url.origin + '/img/' + code;
   const e = escapeHtml;
 
@@ -491,6 +499,22 @@ async function sharePage(code, env, url) {
 // The banner picture for the preview card: your chosen background photo, cropped wide.
 // We fetch it from Google and serve it from here, so the address never expires.
 async function shareImage(code, env, request, ctx) {
+  return cachedPhoto(code, env, request, ctx, (photos, rec) =>
+    (rec.bg && rec.bg !== 'auto' && rec.bg !== 'none' && photos.find((f) => f.id === rec.bg)) || photos[0],
+  ['=w1200-h630-c', '=w1200']);
+}
+
+// The book intro draws photos with the graphics chip, and browsers only allow that when the server says so (CORS).
+// Google's picture server doesn't promise it, so these few pictures (3 per visit) come through here.
+async function bookPage(code, fileId, env, request, ctx) {
+  const res = await cachedPhoto(code, env, request, ctx, (photos) => photos.find((f) => f.id === fileId), ['=w800']);
+  const out = new Response(res.body, res);
+  out.headers.set('Access-Control-Allow-Origin', '*');
+  return out;
+}
+
+// Fetch a small version of one of the gallery's photos and remember it for a day
+async function cachedPhoto(code, env, request, ctx, choose, sizes) {
   const notFound = () => new Response('Not found', { status: 404 });
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const cacheKey = new Request(request.url);
@@ -503,17 +527,15 @@ async function shareImage(code, env, request, ctx) {
   let files;
   try { files = await listFolder(env, rec.f); } catch (_) { return notFound(); }
 
-  const photos = files.filter((f) => f.mimeType && f.mimeType.startsWith('image/'));
-  const pick = (rec.bg && rec.bg !== 'auto' && rec.bg !== 'none' && photos.find((f) => f.id === rec.bg)) || photos[0];
+  const pick = choose(files.filter((f) => f.mimeType && f.mimeType.startsWith('image/')), rec);
   if (!pick) return notFound();
 
-  // Try a wide crop first, then plain, then Drive's own thumbnail address
+  // Try the sizes we want first, then Drive's own thumbnail address
   const tries = [];
   if (pick.thumbnailLink && /=s\d+$/.test(pick.thumbnailLink)) {
-    const b = pick.thumbnailLink.replace(/=s\d+$/, '');
-    tries.push(b + '=w1200-h630-c', b + '=w1200');
+    sizes.forEach((z) => tries.push(pick.thumbnailLink.replace(/=s\d+$/, z)));
   }
-  tries.push('https://drive.google.com/thumbnail?id=' + pick.id + '&sz=w1200');
+  tries.push('https://drive.google.com/thumbnail?id=' + pick.id + '&sz=' + sizes[sizes.length - 1].slice(1));
 
   for (const u of tries) {
     try {
