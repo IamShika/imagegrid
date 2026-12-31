@@ -95,6 +95,19 @@
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = y * (w + 1) + x, b = a + 1, c = a + w + 1, d = c + 1; idx.push(a, b, c, c, b, d); }
     return mesh(gl, sizes, p, idx);
   }
+  // Can the camera see this thing at all? Asks for the ball around it. Things outside the picture are not drawn
+  function inside(thing, m, s) {
+    if (!thing.far) return true;
+    const [x, y, z] = [0, 1, 2].map((i) => m[i] * thing.middle[0] + m[i + 4] * thing.middle[1] + m[i + 8] * thing.middle[2] + m[i + 12]), v = s.vp, r = thing.far * Math.hypot(m[0], m[1], m[2]);
+    const deepIn = v[3] * x + v[7] * y + v[11] * z + v[15], room = [0, 1].map((i) => deepIn + r * Math.hypot(1, 1 / s.lens[i]));
+    return deepIn > -r && Math.abs(v[0] * x + v[4] * y + v[8] * z + v[12]) < room[0] && Math.abs(v[1] * x + v[5] * y + v[9] * z + v[13]) < room[1];
+  }
+  // Gives an invisible picture a sense of depth, so near things cover far things
+  function deep(gl, t) {
+    t.d = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, t.f); gl.bindRenderbuffer(gl.RENDERBUFFER, t.d);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, t.w, t.h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.d); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return t;
+  }
   // A small model maker: curved nets (skin) and round sticks from A to B (limb), each with its own color [red, green, blue, how shiny].
   // Everything together becomes ONE shape: a jet ski with its rider is one order for the graphics chip instead of thirty
   const curve = (points) => {                            // a soft line through a few points: curve([[0, 1], [1, 3]])(.5) = 2
@@ -102,9 +115,11 @@
     const line = Float32Array.from({ length: 201 }, (_, i) => (at(i / 200 - .025) + 2 * at(i / 200) + at(i / 200 + .025)) / 4);      // worked out once, then only looked up
     return (u) => { const x = clamp(u, 0, 1) * 200, i = Math.min(199, Math.floor(x)); return mix(line[i], line[i + 1], x - i); };
   };
+  let detail = 1;                                        // smaller = fewer triangles. Phones use it for things far away, where nobody can see the difference
   function sculpt() {
     const out = [], less = (a, b) => a.map((v, i) => v - b[i]);
-    const skin = (w, h, at, color, soft) => {                              // soft: the color may change inside a square
+    const skin = (w, h, at, color, soft, exact) => {                       // soft: the color may change inside a square. exact: its stripes need all squares across
+      if (detail < 1) { if (!exact) w = Math.max(Math.min(w, 5), Math.round(w * detail)); h = Math.max(Math.min(h, 3), Math.round(h * detail)); }
       const corner = (x, y) => { const e = .004, v = clamp(y, .012, .988); return [...at(x, y), ...norm(cross(less(at(x, v + e), at(x, v - e)), less(at(x + e, v), at(x - e, v))))]; };
       const net = Array.from({ length: h + 1 }, (_, y) => Array.from({ length: w + 1 }, (_, x) => corner(x / w, y / h)));
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -176,7 +191,7 @@
       skin(planks * 3, 34, (v, u) => {
         const r = Math.min(v, .9999) * planks, j = Math.floor(r), f = lap(r - j), k = (j + f) / planks;
         return [X(u), mix(keel(u), rim(u), Math.pow(k, 1.2)), d * (wide(u) * Math.pow(Math.sin(k * Math.PI / 2), .75) + .030 * (1 - f) * (1 - nose(u) * .7))];
-      }, (v) => { const r = v * planks, j = Math.floor(r); return r - j < .333 ? (j === 6 ? WHITE : wood(.16)) : j === 6 ? TEAL : j < 2 ? [.02, .13, .17, .6] : wood(.80 + .42 * fixed(j, 95 + d)); });
+      }, (v) => { const r = v * planks, j = Math.floor(r); return r - j < .333 ? (j === 6 ? WHITE : wood(.16)) : j === 6 ? TEAL : j < 2 ? [.02, .13, .17, .6] : wood(.80 + .42 * fixed(j, 95 + d)); }, false, true);
       skin(4, 34, (v, u) => { const k = mix(.45, 1, v); return [X(u), mix(keel(u), rim(u), Math.pow(k, 1.2)), d * (wide(u) - .05) * Math.pow(Math.sin(k * Math.PI / 2), .75)]; }, (v) => wood(.12 + .40 * v));      // inside: darker further down
       skin(6, 34, (v, u) => { const a = v * Math.PI * 2; return [X(u), rim(u) + .042 * Math.sin(a), d * (wide(u) + .042 * Math.cos(a))]; }, wood(1.25));                                                                  // the rail
     });
@@ -188,8 +203,8 @@
     // the roof: cloth over bent bamboo, dark on the inside, with a colored edge that hangs down
     const from = -1.95, to = 1.30, arch = (a) => [1.60 + .30 * (Math.cos(a) - Math.cos(1.2)) / (1 - Math.cos(1.2)), .84 * Math.sin(a) / Math.sin(1.2)];
     const roof = (low) => (v, u) => { const [y, z] = arch((v - .5) * 2.4); return [mix(from, to, u), y - low - .035 * Math.abs(Math.sin(u * Math.PI * 3)), z * (1 - low * .4)]; };
-    skin(16, 18, roof(0), (v) => Math.abs(v - .5) > .36 && Math.abs(v - .5) < .44 ? BLUE : CLOTH); skin(8, 6, roof(.03), [.30, .245, .16, 0]);
-    [-1, 1].forEach((d) => skin(26, 2, (u, v) => [mix(from, to, u), 1.60 - .035 * Math.abs(Math.sin(u * Math.PI * 3)) - v * (.13 + .05 * Math.abs(Math.sin(u * Math.PI * 13))), d * (.845 + .012 * Math.sin(u * 40) * v)], (u) => Math.floor(u * 13) % 2 ? BLUE : WHITE));
+    skin(16, 18, roof(0), (v) => Math.abs(v - .5) > .36 && Math.abs(v - .5) < .44 ? BLUE : CLOTH, false, true); skin(8, 6, roof(.03), [.30, .245, .16, 0]);
+    [-1, 1].forEach((d) => skin(26, 2, (u, v) => [mix(from, to, u), 1.60 - .035 * Math.abs(Math.sin(u * Math.PI * 3)) - v * (.13 + .05 * Math.abs(Math.sin(u * Math.PI * 13))), d * (.845 + .012 * Math.sin(u * 40) * v)], (u) => Math.floor(u * 13) % 2 ? BLUE : WHITE, false, true));
     [0, 1, 2, 3].forEach((i) => { const x = mix(from + .06, to - .06, i / 3), u = x / 7.8 + .45; [-1, 1].forEach((d) => limb([x, rim(u), d * wide(u)], [x, 1.62, d * .82], .022, .020, wood(.9), 6)); });
 
     // the engine at the back, on a hinge, and the long pole that goes into the water
@@ -268,6 +283,48 @@
     skin(20, 2, (v, u) => { const a = v * Math.PI * 2, k = .060 * u; return [.185 + k * Math.cos(a), -.079 + .35 * k * Math.cos(a), .055 + k * Math.sin(a)]; }, (v, u) => u > .5 ? FIBER : FLESH);
     return done(gl);
   }
+  // The wind chime: a teak top on a rope, thick brass tubes, a wooden knocker in the middle, and a bodhi leaf that catches the wind, like the bells of a Thai temple.
+  // A shine above 4 means: metal, the shader lets it mirror the beach
+  const TUBES = [.44, .35, .52, .39, .48, .31], RING = .090;                  // how long the six tubes are, and how far from the middle they hang (in metres)
+  function windChime(gl) {
+    const BRASS = (k) => [.86 * k, .56 * k, .20 * k, 4.5], TEAK = (k) => [.36 * k, .150 * k, .055 * k, .55], CORD = [.62, .50, .33, .02], INSIDE = [.030, .017, .008, .1];
+    // turned like on a potter's wheel: a list of [how far from the middle, how high, color]
+    const turned = (skin, list, n = 36) => list.slice(1).forEach(([r, y, color], i) => { const [q, z] = list[i]; skin(n, 1, (v, u) => [mix(q, r, u) * Math.cos(v * Math.PI * 2), mix(z, y, u), mix(q, r, u) * Math.sin(v * Math.PI * 2)], color); });
+    const parts = {};
+    {
+      const { skin, egg, limb, done } = sculpt();
+      turned(skin, [[.001, .078], [.018, .075, TEAK(.8)], [.030, .064, TEAK(.9)], [.034, .050, TEAK(1)], [.030, .044, TEAK(.5)], [.050, .037, TEAK(1.1)], [.058, .030, TEAK(1.2)], [.060, .026, TEAK(.35)],
+        [.090, .023, TEAK(1.05)], [.092, .021, TEAK(.4)], [.118, .017, TEAK(1.2)], [.126, .010, TEAK(1.3)], [.129, .008, BRASS(.8)], [.129, -.006, BRASS(1)], [.126, -.008, BRASS(.7)], [.122, -.016, TEAK(.9)], [.112, -.020, TEAK(.6)], [.001, -.020, TEAK(.38)]], 48);
+      skin(20, 8, (v, u) => { const a = v * Math.PI * 2, b = u * Math.PI * 2, r = .021 + .0042 * Math.cos(b); return [r * Math.cos(a), .098 + r * Math.sin(a), .0042 * Math.sin(b)]; }, BRASS(1));                          // the ring
+      const strand = (v, y) => .0078 * (1 + .22 * Math.cos((v * 3 + y * 26) * Math.PI * 2));                 // the rope: three twisted strands
+      skin(12, 260, (v, u) => { const y = .122 + 1.3 * u, r = strand(v, y), a = v * Math.PI * 2; return [r * Math.cos(a), y, r * Math.sin(a)]; }, (v, u) => { const k = .62 + .42 * (.5 + .5 * Math.cos((v * 3 + (.122 + 1.3 * u) * 26) * Math.PI * 2)); return CORD.map((c, i) => (i < 3 ? c * k : c)); });
+      egg([0, .126, 0], [.015, .013, .015], CORD, 10, 7); egg([0, .142, 0], [.011, .009, .011], CORD, 10, 6);
+      TUBES.forEach((_, i) => { const a = i / TUBES.length * Math.PI * 2 + .3; egg([Math.cos(a) * RING, -.021, Math.sin(a) * RING], [.007, .005, .007], BRASS(.9), 8, 5); });
+      parts.chimeTop = done(gl);
+    }
+    TUBES.forEach((long, i) => {                                           // every tube hangs on two cords through its sides, and is open below
+      const { skin, egg, limb, done } = sculpt(), r = .0195, y0 = -.055, end = y0 - long, B = BRASS(.94 + .10 * fixed(i, 71));
+      turned(skin, [[.001, y0], [r * .82, y0, BRASS(.55)], [r, y0 - .003, B], [r, y0 - .026, B], [r * 1.07, y0 - .028, BRASS(.6)], [r * 1.07, y0 - .034, BRASS(1.05)], [r, y0 - .036, BRASS(.55)], [r, (y0 + end) / 2, B], [r, end + .030, B],
+        [r * 1.05, end + .028, BRASS(.6)], [r * 1.05, end + .022, BRASS(1.05)], [r, end + .020, BRASS(.55)], [r, end + .001, B], [r * .97, end, BRASS(1.1)], [r * .80, end, BRASS(.9)], [r * .78, end + .045, INSIDE], [.001, end + .045, INSIDE]], 28);
+      [-1, 1].forEach((d) => { egg([d * r * .985, y0 - .014, 0], [.0022, .0042, .0042], INSIDE, 8, 5); limb([d * r * 1.02, y0 - .013, 0], [d * .001, 0, 0], .0019, .0019, CORD, 6); });
+      parts['chimeTube' + i] = done(gl);
+    });
+    {
+      const { skin, egg, limb, done } = sculpt();
+      limb([0, -.02, 0], [0, -.545, 0], .0020, .0020, CORD, 6);
+      turned(skin, [[.001, -.226], [.030, -.227, TEAK(1.1)], [.044, -.231, TEAK(1.2)], [.049, -.237, TEAK(1.3)], [.0505, -.239, BRASS(.8)], [.0505, -.247, BRASS(1)], [.049, -.249, BRASS(.7)], [.044, -.256, TEAK(.8)], [.001, -.258, TEAK(.4)]], 32);
+      egg([0, -.218, 0], [.010, .009, .010], BRASS(1), 12, 8); egg([0, -.266, 0], [.008, .007, .008], BRASS(1), 12, 8);
+      parts.chimeKnock = done(gl);
+    }
+    {                                                                      // the leaf: a heart with a long tip and raised veins. It hangs from its own top
+      const { skin, egg, done } = sculpt(), half = curve([[0, .003], [.03, .032], [.09, .053], [.20, .064], [.34, .060], [.50, .043], [.62, .025], [.72, .012], [.84, .005], [1, .001]]);
+      const vein = (s, v) => Math.max(Math.exp(-s * s * 260), .75 * Math.pow(.5 + .5 * Math.cos((v * 8.5 - Math.abs(s) * 1.1) * Math.PI * 2), 7) * (1 - smooth(.56, .70, v)) * (1 - smooth(.75, 1, Math.abs(s))));
+      skin(40, 96, (u, v) => { const s = u * 2 - 1; return [s * half(v), -.008 - .180 * v, .012 * s * s * (1 - v) + .010 * Math.sin(v * 3) + .0016 * vein(s, v)]; }, (u, v) => BRASS(.86 + .22 * vein(u * 2 - 1, v)), true);
+      egg([0, -.006, .001], [.007, .008, .007], BRASS(1), 10, 7);
+      parts.chimeLeaf = done(gl);
+    }
+    return parts;
+  }
   // The long colored cloths at its nose. They hang from one knot, so the wind can swing them
   function ribbons(gl) {
     const { skin, limb, done } = sculpt(), COLORS = [[.85, .06, .28, .1], [.98, .62, .03, .1], [.05, .46, .14, .1], [.04, .22, .72, .1], [.90, .88, .84, .1], [.78, .04, .04, .1]];
@@ -281,7 +338,7 @@
   function speedBoat(gl) {
     const { skin, limb, egg, done } = sculpt(), WHITE = [.90, .89, .86, 1], BLUE = [.03, .16, .50, 1], DARK = [.03, .04, .06, 1.4];
     const X = (u) => -2.7 + 5.8 * u, bow = (u, p) => Math.pow(clamp((u - .45) / .55, 0, 1), p), wide = (u) => .98 * Math.pow(1 - bow(u, 2.2), .7) + .02, rail = (u) => .42 + .42 * u * u;
-    skin(12, 18, (v, u) => { const s = v * 2 - 1, a = Math.min(1, Math.abs(s)); return [X(u), mix(-.45 + .95 * bow(u, 2.4), rail(u), Math.pow(a, 1.4)), Math.sign(s) * wide(u) * Math.sin(a * Math.PI / 2)]; }, (v) => { const a = Math.abs(v * 2 - 1); return a > .60 && a < .78 ? BLUE : WHITE; });
+    skin(12, 18, (v, u) => { const s = v * 2 - 1, a = Math.min(1, Math.abs(s)); return [X(u), mix(-.45 + .95 * bow(u, 2.4), rail(u), Math.pow(a, 1.4)), Math.sign(s) * wide(u) * Math.sin(a * Math.PI / 2)]; }, (v) => { const a = Math.abs(v * 2 - 1); return a > .60 && a < .78 ? BLUE : WHITE; }, false, true);
     skin(8, 18, (v, u) => { const s = v * 2 - 1; return [X(u), rail(u) + (u > .52 ? .22 * (1 - s * s) * (1 - bow(u, 3)) : -.25 * smooth(1, .8, Math.abs(s))), s * wide(u)]; }, WHITE);
     skin(8, 2, (v, u) => { const a = (v - .5) * 2.6; return [.15 + .55 * Math.cos(a) - .28 * u, .68 + .50 * u, .78 * Math.sin(a)]; }, DARK);
     [-1, 1].forEach((d) => limb([-.9, .5, d * .8], [-1.0, 1.75, d * .62], .035, .035, WHITE, 5)); limb([-1.0, 1.75, -.62], [-1.0, 1.75, .62], .035, .035, WHITE, 5);
@@ -431,11 +488,14 @@
     }`;
 
   // ---------- the ground: sand, wet sand, sea and foam in one ----------
+  // Sand and sea are the most work for the graphics chip, and they are soft anyway. So phones paint them in a smaller picture first (this.soil),
+  // and this shader lays that picture onto the same ground. Everything with a hard edge is painted sharp on top
+  const LAID_FS = 'uniform sampler2D done; uniform vec3 dots; void main(){ gl_FragColor = vec4(texture2D(done, gl_FragCoord.xy*dots.xy-vec2(0.,dots.z)).rgb, 1.); }';
   const LAND_VS = `
-    attribute vec2 a; uniform mat4 vp; varying vec3 P; varying vec2 slope;` + LIGHT + GROUND + `      // slope = how steep the ground is. It changes slowly, so once per point is enough
+    attribute vec2 a; uniform mat4 vp; uniform vec2 fan; varying vec3 P; varying vec2 slope;` + LIGHT + GROUND + `      // slope = how steep the ground is. It changes slowly, so once per point is enough
     void main(){
       float r = a.y < .001 ? 0. : .05*pow(12000., a.y);                    // small steps near the camera, large ones far away
-      vec2 p = eye.xz + r*vec2(cos(a.x),sin(a.x));
+      float to = fan.x+a.x*fan.y; vec2 p = eye.xz + r*vec2(cos(to),sin(to));      // fan = which part of the circle around us: only what the camera sees
       float s = inland(p), c, b = bed(p,s); P = vec3(p.x, max(b, sea(p,s,c)), p.y); vec2 e = vec2(.12,0.);
       slope = vec2(bed(p+e.xy,inland(p+e.xy))-b, bed(p+e.yx,inland(p+e.yx))-b)/.12;
       gl_Position = vp*vec4(P,1.);
@@ -667,6 +727,14 @@
       if (d.y < .13) { vec4 i = islands(d); c = mix(c, i.rgb, i.a); }
       gl_FragColor = vec4(film(c),1.);
     }`;
+  // Clouds are soft: on phones they are in the small picture with the sand and the sea. Then this shader only adds the islands, sharp
+  const SKYLAID_FS = LIGHT + ISLES + `
+    uniform sampler2D done; uniform vec3 dots, R, U, F; uniform vec2 lens; varying vec2 v;
+    void main(){
+      vec3 d = normalize(R*v.x*lens.x + U*v.y*lens.y + F), c = texture2D(done, gl_FragCoord.xy*dots.xy).rgb;
+      if (d.y < .13) { vec4 i = islands(d); c = mix(c, film(i.rgb), i.a); }
+      gl_FragColor = vec4(c,1.);
+    }`;
 
   // For the shadow picture and the light-ray picture things are drawn flat black
   // mask 1 = only a black shape. mask 2 = the shadow picture: black, and in green how high above the sand it is
@@ -792,7 +860,12 @@
       bool own = kind>5.1 && kind<5.4;                                       // the shape brings its own colors (jet skis, speedboat)
       vec3 V=normalize(eye-P), N=normalize(n); if (own && dot(N,V)<0.) N=-N; vec3 R=reflect(-V,N); float up=max(dot(N,V),0.), lit=max(dot(N,sun),0.);
       vec3 c;
-      if (kind<.5) c=vec3(.0022)+vec3(.012)*pow(1.-up,4.);                    // the chime: black, because it hangs in the shade and the light is behind it
+      if (own && tint.a>3.95) {                                              // polished metal: it has nearly no color of its own, it mirrors the beach. Behind us is the dark shade of the palms
+        float brush=texture2D(nz,vec2(atan(L.z,L.x)*.9,L.y*.35)).r-.5, sh=over(P); N=normalize(N+vec3(brush*.10,0.,brush*.10)); R=reflect(-V,N);
+        vec3 mirror=around(R); mirror=mix(vec3(dot(mirror,vec3(.3,.5,.2))),mirror,.30);       // (blue sky on yellow brass would look green)
+        mirror*=mirror*1.1; mirror+=1.5*smoothstep(.10,.0,abs(R.x-.62))+.55*smoothstep(.16,.0,abs(R.x+.72));      // polished: hard light and dark, and two bright lines along the tubes
+        c=tint.rgb*(mirror*mix(1.35,.20,smoothstep(-.25,.75,R.z))+SKYC*.10+SUNC*shine(N,V,sun,.24)*.22*mix(.25,1.,sh))+vec3(.9)*pow(1.-up,5.)*.25;
+      }
       else if (kind>4.5) {                                                   // boats, jet skis, parasols: painted things in the distance
         vec3 w=own?tint.rgb:paint; float glow=0., gloss=own?tint.a:1.;
         if (gloss>2.95) {                                                  // the green husk: fine lines from top to bottom, yellow and brown spots, small bumps
@@ -820,6 +893,7 @@
         vec3 w=mix(vec3(.17,.125,.09),vec3(.50,.40,.29),smoothstep(.25,.8,g*.6+ring*.4));
         c=w*(SUNC*lit*over(P)+SKYC*(.55+.35*N.y)+vec3(.40,.31,.20)*(.5-.35*N.y)) + around(R)*pow(1.-up,5.)*.25;
       }
+      if (kind>5.25 && own) c*=(.17+2.1*pow(1.-up,1.8)+.22*max(0.,-N.y))*mix(.45,1.,smoothstep(.0,-.13,L.y));      // the wind chime hangs in the dark shade with the light behind it: black, with a golden edge
       gl_FragColor=vec4(film(c),1.);
     }`;
 
@@ -967,14 +1041,14 @@
       gl.getExtension('OES_standard_derivatives');
       const cut = small ? .75 : 1;                                       // phones get a few triangles less
       this.p = {
-        land: program(gl, ['a'], LAND_VS, LAND_FS), bake: program(gl, ['a'], FULL_VS, BAKE_FS), sky: program(gl, ['a'], FULL_VS, SKY_FS),
+        land: program(gl, ['a'], LAND_VS, LAND_FS), laid: program(gl, ['a'], LAND_VS, LAID_FS), bake: program(gl, ['a'], FULL_VS, BAKE_FS), sky: program(gl, ['a'], FULL_VS, SKY_FS), skyLaid: program(gl, ['a'], FULL_VS, SKYLAID_FS),
         frond: program(gl, ['a', 'b'], gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) ? FROND_VS : FROND_VS.replace('texture2D(heights,g).g', '1.'), FROND_FS), trunk: program(gl, ['a'], TRUNK_VS, TRUNK_FS),
         net: program(gl, ['a'], NET_VS, NET_FS), thing: program(gl, ['a', 'b', 'c'], THING_VS, THING_FS), ball: program(gl, ['a', 'b', 'c'], THING_VS, BALL_FS),
         gull: program(gl, ['a', 'b', 'c'], GULL_VS, GULL_FS), glow: program(gl, ['a'], FULL_VS, GLOW_FS), rays: program(gl, ['a'], FULL_VS, RAYS_FS),
-        lens: program(gl, ['a'], FULL_VS, LENS_FS), veil: program(gl, ['a'], FULL_VS, VEIL_FS), spray: program(gl, ['a', 'b'], SPRAY_VS, SPRAY_FS), blur: program(gl, ['a'], FULL_VS, BLUR_FS), soft: program(gl, ['a'], FULL_VS, SOFT_FS), self: program(gl, ['a'], SELF_VS, SELF_FS),
+        lens: program(gl, ['a'], FULL_VS, LENS_FS), veil: program(gl, ['a'], FULL_VS, VEIL_FS), spray: program(gl, ['a', 'b'], SPRAY_VS, SPRAY_FS), blur: program(gl, ['a'], FULL_VS, BLUR_FS), soft: program(gl, ['a'], FULL_VS, SOFT_FS), over: program(gl, ['a'], FULL_VS, 'uniform sampler2D tex; varying vec2 v; void main(){ gl_FragColor = texture2D(tex, v*.5+.5); }'), self: program(gl, ['a'], SELF_VS, SELF_FS),
       };
       this.full = mesh(gl, [2], [0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]);
-      this.land = grid(gl, [2], Math.round(112 * cut), Math.round(120 * cut), (x, y) => [x * Math.PI * 2, y]);
+      this.land = grid(gl, [2], Math.round(112 * cut), Math.round(120 * cut), (x, y) => [x * Math.PI * 2, y]); this.fan = grid(gl, [2], small ? 26 : 50, Math.round(120 * cut), (x, y) => [x * Math.PI * 2, y]);
       this.cloth = grid(gl, [2], 56, 8, (x, y) => [x, y]);
       this.tube = grid(gl, [2], 14, 26, (x, y) => [x, y]);
       this.round = grid(gl, [3, 3], small ? 48 : 72, small ? 32 : 48, (x, y) => { const a = x * Math.PI * 2, b = y * Math.PI, p = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)]; return [...p, ...p]; });
@@ -1018,9 +1092,7 @@
       const long = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)); this.isles = target(gl, long, long >> 3); this.still = target(gl, 1024, 1024);
       const tile = small ? 384 : 512; this.baked = target(gl, tile * 4, tile * 2); this.sunIn = {}; this.least = gl.getExtension('EXT_blend_minmax');
       this.corners = { nut: [0, 0], bed0: [1, 0], bed1: [2, 0], bedWhite: [3, 0], boat: [0, 1], ski0: [1, 1], ski1: [2, 1], tow: [3, 1] };
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.baked.f); gl.bindRenderbuffer(gl.RENDERBUFFER, gl.createRenderbuffer()); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, tile * 4, tile * 2);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, gl.getParameter(gl.RENDERBUFFER_BINDING)); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      this.chime = Array.from({ length: 6 }, (_, i) => ({ a: i / 6 * Math.PI * 2 + .3, len: [.52, .40, .60, .46, .56, .36][i] }));
+      deep(gl, this.baked);
       this.spin = turnY(-.35);
       this.rays = true;
     }
@@ -1033,16 +1105,22 @@
         bed0: () => sunbed(gl, [.78, .05, .03]), bed1: () => sunbed(gl, [.03, .20, .62]), bedWhite: () => sunbed(gl, [.86, .84, .78]),
         board0: () => surfboard(gl, [.02, .40, .44], [.95, .55, .05]), board1: () => surfboard(gl, [.96, .58, .04], [.80, .06, .05]),
       };
-      for (const name of Object.keys(all)) { await new Promise((ok) => setTimeout(ok)); if (gl.isContextLost()) return; this[name] = all[name](); }
+      await new Promise((ok) => setTimeout(ok)); if (gl.isContextLost()) return; Object.assign(this, windChime(gl));
+      for (const name of Object.keys(all)) {
+        await new Promise((ok) => setTimeout(ok)); if (gl.isContextLost()) return;
+        detail = small && name !== 'nut' && name !== 'bird' ? .6 : 1; this[name] = all[name](); detail = 1;
+      }
     }
     material(name, img) { if (img) { this.gl.deleteTexture(this[name]); this[name] = texture(this.gl, img); } }
-    size(w, h) {
-      if (this.w === w && this.h === h) return;
-      this.w = w; this.h = h;
+    size(w, h, sw, sh) {                                                   // the whole picture, and the smaller one for sand and sea
+      if (this.w === w && this.h === h && this.sw === sw) return;
+      this.w = w; this.h = h; this.sw = sw;
       const lw = Math.max(32, Math.round(w / 5)), lh = Math.max(32, Math.round(h / 5));
-      [this.open, this.beams, this.front].forEach((t) => { if (t) { this.gl.deleteTexture(t.t); this.gl.deleteFramebuffer(t.f); } });
+      [this.open, this.beams, this.front, this.haze, this.soil].forEach((t) => { if (t) { this.gl.deleteTexture(t.t); this.gl.deleteFramebuffer(t.f); if (t.d) this.gl.deleteRenderbuffer(t.d); } });
       this.open = target(this.gl, lw, lh); this.beams = target(this.gl, lw, lh);
-      this.front = target(this.gl, Math.max(32, w >> 1), Math.max(32, h >> 1));
+      this.front = deep(this.gl, target(this.gl, Math.max(32, sw * .6 | 0), Math.max(32, sh * .6 | 0)));
+      this.haze = target(this.gl, this.front.w, this.front.h);
+      this.soil = sw < w * .9 ? deep(this.gl, target(this.gl, sw, sh)) : null;
     }
 
     // The gallery's name and the footsteps, as white soft shapes on black: the shader presses them into the sand
@@ -1131,28 +1209,38 @@
       draw(gl, this.cloth);
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
-    // The wind chime: six black tubes under a disc. Every tube is a small pendulum of its own
+    // Real physics for the wind chime: eight small pendulums. 0 to 5 are the tubes, 6 is the knocker with the leaf, 7 is the whole chime.
+    // The wind pushes the leaf, the knocker hits the tubes, the tubes swing away and bump into each other. For each we remember [angle x, angle z, speed x, speed z]
+    shake(t) {
+      const STEP = 1 / 120, HIGH = .23;                                    // small steps, so it moves the same on every phone. HIGH = how far below the top the knocker hangs
+      if (!this.sway || t < this.swayAt - .1 || t - this.swayAt > 1) { this.sway = Array.from({ length: 8 }, () => [0, 0, 0, 0]); this.swayAt = t - 1.6; }      // (it already moves when we first see it)
+      const w = this.sway, home = TUBES.map((_, i) => { const a = i / TUBES.length * Math.PI * 2 + .3; return [Math.cos(a) * RING, Math.sin(a) * RING]; });
+      const hit = (A, B, from, to, close) => {                             // do these two touch? Then they push each other away
+        const x = to[0] + B[0] * HIGH - from[0] - A[0] * HIGH, z = to[1] + B[1] * HIGH - from[1] - A[1] * HIGH, d = Math.hypot(x, z) || 1; if (d >= close) return;
+        const nx = x / d, nz = z / d, meet = (B[2] - A[2]) * nx + (B[3] - A[3]) * nz, push = (close - d) / HIGH / 2, kick = meet < 0 ? -meet * .85 : 0;
+        A[0] -= nx * push; A[1] -= nz * push; B[0] += nx * push; B[1] += nz * push; A[2] -= nx * kick; A[3] -= nz * kick; B[2] += nx * kick; B[3] += nz * kick;
+      };
+      for (; this.swayAt < t; this.swayAt += STEP) {
+        const now = this.swayAt, gust = .55 + .45 * Math.sin(now * 1.1 + 1), wx = gust * (3.2 * Math.sin(now * 4.1) + 1.6 * Math.sin(now * 6.7 + 1)), wz = gust * (2.6 * Math.sin(now * 3.7 + 2) + 1.4 * Math.sin(now * 5.9));
+        w.forEach((o, i) => {
+          const back = i === 7 ? 6.5 : i === 6 ? 18 : 9.8 / (.10 + TUBES[i] * .62), catches = i === 7 ? .10 : i === 6 ? 1.15 : .22;      // shorter ones swing faster, the leaf catches most of the wind
+          o[2] += (-back * o[0] - .55 * o[2] + wx * catches) * STEP; o[3] += (-back * o[1] - .55 * o[3] + wz * catches) * STEP; o[0] += o[2] * STEP; o[1] += o[3] * STEP;
+        });
+        for (let i = 0; i < 6; i++) { hit(w[6], w[i], [0, 0], home[i], .070); hit(w[i], w[(i + 1) % 6], home[i], home[(i + 1) % 6], .040); }
+      }
+      return w;
+    }
     bells(s, flat) {
-      const { gl } = this, q = this.use('thing', s, flat), t = s.time, w = .6 + .4 * Math.sin(t * .8);
-      const swing = (len, ph, much) => [Math.sin(t * 2.4 / Math.sqrt(len) * .62 + ph) * much * w + .02, Math.cos(t * 2.1 / Math.sqrt(len) * .62 + ph * 1.7) * much * w];
-      const [ax, az] = swing(2.2, 0, .035);
-      const top = chain(move(...s.chime), turnZ(ax), turnX(az));
-      q.n('kind', 0);
-      const put = (m, sx, sy, sz) => { q.m4('m', times(m, size3(sx, sy, sz))); draw(gl, this.stick); };
-      put(times(top, move(0, 1.4, 0)), .0022, 1.4, .0022);
-      put(top, .092, .022, .092);
-      this.chime.forEach((o, i) => {
-        const hang = chain(top, move(Math.cos(o.a) * .070, -.02, Math.sin(o.a) * .070));
-        const [bx, bz] = swing(.8 + o.len, i * 1.9, .050);
-        const arm = chain(hang, turnZ(bx), turnX(bz));
-        put(arm, .0014, .07, .0014);
-        put(times(arm, move(0, -.055, 0)), .0125, o.len, .0125);
-      });
-      const [cx, cz] = swing(1.5, 2.2, .055), clap = chain(top, turnZ(cx), turnX(cz));
-      put(clap, .0014, .82, .0014);
-      put(times(clap, move(0, -.27, 0)), .044, .022, .044);
-      // the sail at the bottom catches the wind and turns
-      put(chain(clap, move(0, -.80, 0), turnY(Math.sin(t * .9) * .9), move(0, -.045, .004), turnX(Math.PI / 2)), .040, .008, .058);
+      if (!this.chimeLeaf) return;
+      const q = this.use('thing', s, flat), t = s.time, w = this.shake(t), lean = ([x, z]) => times(turnZ(x), turnX(-z));      // hang to the side: x = right, z = towards us
+      const top = chain(move(...s.chime.slice(0, 3)), lean(w[7]), turnY(.45 * Math.sin(t * .8)), size3(s.chime[3], s.chime[3], s.chime[3]));
+      q.n('kind', 5.3); q.v4('tile', [0, 0, 0, 0]);
+      const put = (shape, m) => { q.m4('m', m); draw(this.gl, this[shape]); };
+      put('chimeTop', top);
+      TUBES.forEach((_, i) => { const a = i / TUBES.length * Math.PI * 2 + .3; put('chimeTube' + i, chain(top, move(Math.cos(a) * RING, -.022, Math.sin(a) * RING), lean(w[i]), turnY(i * 1.3 + .7 * Math.sin(t * 1.4 + i)))); });
+      const knock = chain(top, lean(w[6]));
+      put('chimeKnock', knock);
+      put('chimeLeaf', chain(knock, move(0, -.545, 0), turnZ(clamp(w[6][2] * .16, -.6, .6)), turnX(clamp(-w[6][3] * .16, -.6, .6)), turnY(.9 * Math.sin(t * 2.2) + .3 * Math.sin(t * 5.1))));
     }
 
     // Everything that makes the beach lively: boats, jet skis, a parasail, parasols, buoys, a coconut
@@ -1161,7 +1249,7 @@
       const RED = [.78, .045, .03], WHITE = [.90, .88, .84], YELLOW = [.98, .60, .03], DARK = [.025, .028, .035];
       if (flat === 'bake') { gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, this.baked.f); gl.viewport(0, 0, this.baked.w, this.baked.h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); } else q.tex('baked', 2, this.baked.t);
       const put = flat === 'bake' ? (shape, m) => this.fromSun(shape, m, s.sun) : (shape, m, kind, a, b) => {
-        const corner = !flat && this.corners[shape]; q.v4('tile', corner ? [...corner, 1, 0] : [0, 0, 0, 0]); if (corner) q.m4('sunIn', this.sunIn[shape]);
+        const corner = !flat && this.corners[shape]; if (!flat && !inside(this[shape], m, s)) return; q.v4('tile', corner ? [...corner, 1, 0] : [0, 0, 0, 0]); if (corner) q.m4('sunIn', this.sunIn[shape]);
         q.n('kind', kind); q.v3('paint', a); q.v3('paint2', b || a); q.m4('m', m); draw(gl, this[shape]); };
 
       // a parasol, two beds and a surfboard in the sand
@@ -1260,8 +1348,24 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
       }
 
       // --- 3. the picture itself, near things first
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
-      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT);
+      const around = Math.atan(s.lens[0] * 1.35) * 2 + .5, start = Math.atan2(s.fwd[2], s.fwd[0]) - around / 2;
+      const ground = (name) => {                                           // scene 1 looks straight down, so there the ground goes all the way around
+        const q = this.use(name, s); gl.uniform2f(q.u.fan, s.near ? start : 0, s.near ? around / Math.PI / 2 : 1);
+        if (name === 'laid') { q.tex('done', 2, this.soil.t); q.v3('dots', [1 / w, 1 / h, .6 / this.soil.h]); }
+        else {
+          q.tex('sandMap', 2, this.sand); q.tex('waves', 3, this.waves); q.tex('words', 4, this.words || this.none);
+          q.n('hasWords', this.words && s.wordsAt ? 1 : 0); q.v4('wordsAt', s.wordsAt || [0, 0, 1, 1]); q.v4('ball', [...s.ball, BALL_R]); q.v4('nut', [...s.nut, .095]); q.v3('boat', s.boat); q.v4('jetA', s.jets[0]); q.v4('jetB', s.jets[1]);
+        }
+        draw(gl, s.near ? this.fan : this.land);
+      };
+      const heaven = (name) => {
+        const q = this.use(name, s); q.v3('R', s.right); q.v3('U', s.up); q.v3('F', s.fwd); gl.uniform2f(q.u.lens, s.lens[0], s.lens[1]);
+        if (name === 'skyLaid') { q.tex('done', 2, this.soil.t); q.v3('dots', [1 / w, 1 / h, 0]); }
+        draw(gl, this.full);
+      };
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+      if (this.soil) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.soil.f); gl.viewport(0, 0, this.soil.w, this.soil.h); gl.clear(gl.DEPTH_BUFFER_BIT); ground('land'); heaven('sky'); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.DEPTH_BUFFER_BIT);
       if (s.near) {
         const q = this.use('ball', s);
         q.m4('m', chain(move(...s.ball), this.spin, size3(BALL_R, BALL_R, BALL_R)));
@@ -1270,11 +1374,9 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
         this.life(s);
       }
       this.palms(s, s.trees);
-      let q = this.use('land', s);
-      q.tex('sandMap', 2, this.sand); q.tex('waves', 3, this.waves); q.tex('words', 4, this.words || this.none);
-      q.n('hasWords', this.words && s.wordsAt ? 1 : 0); q.v4('wordsAt', s.wordsAt || [0, 0, 1, 1]); q.v4('ball', [...s.ball, BALL_R]); q.v4('nut', [...s.nut, .095]); q.v3('boat', s.boat); q.v4('jetA', s.jets[0]); q.v4('jetB', s.jets[1]);
-      draw(gl, this.land);
-      q = this.use('sky', s); q.v3('R', s.right); q.v3('U', s.up); q.v3('F', s.fwd); gl.uniform2f(q.u.lens, s.lens[0], s.lens[1]); draw(gl, this.full);
+      ground(this.soil ? 'laid' : 'land');
+      heaven(this.soil ? 'skyLaid' : 'sky');
+      let q;
       if (s.near) this.spray(s);
       if (s.gulls) {
         q = this.use('gull', s);
@@ -1284,28 +1386,30 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
 
       // --- 4. things close to the lens are out of focus: draw them apart, blur them, and lay them over the sharp beach
       gl.disable(gl.DEPTH_TEST);
-      const soft = (away, paint) => {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.front.f); gl.viewport(0, 0, this.front.w, this.front.h);
-        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      // Soft light and blur have no fine lines. So they are painted in a small picture, which is then laid over the sharp one
+      const layer = (paint, below) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.haze.f); gl.viewport(0, 0, this.haze.w, this.haze.h);
         paint();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
-        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, below); this.use('over', s).tex('tex', 1, this.haze.t); draw(gl, this.full); gl.disable(gl.BLEND);
+      };
+      const soft = (away, paint, much = 1) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.front.f); gl.viewport(0, 0, this.front.w, this.front.h);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        paint();
         // how large is the disc? opening of the lens (55 mm / 1.8 = 30 mm) and how far from the sharp distance (12 m)
-        const r = Math.max(.0006, .0305 * Math.abs(1 / Math.max(away, .5) - 1 / 12) / (4 * s.lens[1]));
-        const b = this.use('blur', s); b.tex('tex', 1, this.front.t); gl.uniform2f(b.u.size, r * h / w, r); draw(gl, this.full);
-        gl.disable(gl.BLEND);
+        const r = Math.max(.0006, much * .0305 * Math.abs(1 / Math.max(away, .5) - 1 / 12) / (4 * s.lens[1]));
+        layer(() => { const b = this.use('blur', s); b.tex('tex', 1, this.front.t); gl.uniform2f(b.u.size, r * h / w, r); draw(gl, this.full); }, gl.ONE_MINUS_SRC_ALPHA);
       };
       if (s.leaves.length) soft(3.6, () => this.palms(s, s.leaves));
-      if (s.veil) { const l = this.use('veil', s); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); l.n('wide', w / h); draw(gl, this.full); gl.disable(gl.BLEND); }
-      if (s.showChime) soft(s.eye[2] - s.chime[2], () => this.bells(s));
+      if (s.veil) layer(() => { this.use('veil', s).n('wide', w / h); draw(gl, this.full); }, gl.ONE);
+      if (s.showChime) soft(s.eye[2] - s.chime[2], () => { gl.enable(gl.DEPTH_TEST); this.bells(s); gl.disable(gl.DEPTH_TEST); }, .42);      // a little sharper than a real lens would show it, it is the star of this scene
 
       // --- 5. light on the lens
-      gl.enable(gl.BLEND);
-      if (rays) {
-        q = this.use('lens', s); gl.blendFunc(gl.ONE, gl.ONE);
+      if (rays) layer(() => {
+        q = this.use('lens', s);
         q.tex('rays', 1, this.beams.t); q.tex('open', 2, this.open.t); gl.uniform2f(q.u.at, s.sunAt[0], s.sunAt[1]); q.n('wide', w / h); q.n('much', s.sunSeen); draw(gl, this.full);
-      }
-      gl.disable(gl.BLEND);
+      }, gl.ONE);
     }
   }
 
@@ -1357,15 +1461,19 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
   let running = false, canvas = null, gl = null, beach = null, head = null, sound = null;
   let introTime = -1, playing = false, finish = null, ready = false;
   let last = 0, clock = 0, scale = 1, frames = 0, slowOnes = 0, stuck = 0, lag = 0, drawnAt = '', rest = 0, lazy = false;
+  let good = 0, tried = false, tries = 3;                // good = how long it runs well, tried = we just gave it more work, tries = how often we may still try
   let watcher = null, bounce = null, warm = 0;
   let held = false, lead = 0, cover = null;              // held = the film waits for a tap. cover = the dark screen before it. lead = seconds the dark gets to fade before the film's clock starts
 
   const START = 34.0;                                    // the sea starts at a moment when a wave is about to run up
 
+  const sharpest = () => Math.min(window.devicePixelRatio || 1, small ? 2 : 1.5);      // dots per point. More than this nobody can see, but the phone gets warm
   function measure() {
     const w = Math.max(1, Math.round(canvas.clientWidth * scale)), h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    beach.size(w, h);
+    // Sand and sea need fewer dots than the rest, only the name in the sand (scene 1) wants a few more
+    const soil = small ? Math.min(scale, Math.max(1, scale * (playing && introTime < CUT[0] ? .75 : .58))) : scale;
+    beach.size(w, h, Math.round(canvas.clientWidth * soil), Math.round(canvas.clientHeight * soil));
   }
 
   // Collects where everything is in this moment
@@ -1459,7 +1567,7 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
     const [metres, part] = WRITTEN(wide);
     return {
       time: clock, eye, right, up, fwd, lens, vp, sun, sunAt, sunSeen, shore, trees, leaves, casters, shadowVp, shadowAt: [at[0], at[1], ex], stillAt, stillVp: fromSun(stillAt, stillAt[2]), net, ball, gulls,
-      near: !one && stay < .95, showChime: two, veil: two, chime: wide > 1 ? [-.70, 1.72, 1.02] : [-.462, 1.93, 1.10],
+      near: !one && stay < .95, showChime: two, veil: two, chime: wide > 1 ? [-.70, 1.73, 1.02, .84] : [-.435, 1.93, 1.10, 1],
       jets, nut: wide > 1 ? [1.47, groundAt(1.47, -2.6) + .085, -2.6] : [-.60, groundAt(-.60, -2.5) + .085, -2.5], boat: wide > 1 ? [-7.5, -33, -.48] : [-4.3, -33, -.48], sail: [mix(-9, 9, .5 + .5 * Math.sin(clock * .045 - 1.9)), 11.5, -62],
       parasols: [[-2.75, -10.4, [.86, .06, .04], [.92, .90, .86]], [8.4, -9.4, [.03, .22, .72], [.92, .90, .86]]],
       wordsAt: one ? [(wide > 1 ? -25.1 : -24.75) + metres * (1 - part / 2), SHORE - coast(-24.6) + (wide > 1 ? 3.0 : 1.22), metres, metres * 2] : null,
@@ -1489,7 +1597,7 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
       // struggling? Fewer pixels, then no rays. Far too slow even then: go straight to the photos
       lag = raw > .2 ? lag + 1 : 0;
       if (lag > 1) { scale = Math.max(.45, scale * .62); beach.rays = false; }
-      else if (raw > .040 && raw <= .2 && introTime > .3) scale = Math.max(Math.min(1, scale), scale * .94);      // never so few that you can see them
+      else if (raw > .040 && raw <= .2 && introTime > .3) scale = Math.max(Math.min(1.2, scale), scale * .94);      // never so few that you can see them
       stuck = raw > .4 && scale <= .46 ? stuck + 1 : 0;
       if (stuck > 3) { endIntro(); return; }
       document.body.classList.toggle('th-open', introTime > CUT[1]);              // the film bars open for scene 3
@@ -1509,7 +1617,17 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
       // --- is this phone keeping up? If not, draw less
       frames++; if (raw > .040) slowOnes++;                             // 33 ms is normal: phones that save power draw 30 pictures a second
       if (frames >= 60) {
-        if (slowOnes > 36) { if (scale > 1.2) scale = Math.max(1.2, scale * .85); else if (!lazy) lazy = true; else if (beach.rays) beach.rays = false; else scale = Math.max(.9, scale * .9); }
+        if (slowOnes > 36) {
+          if (tried) tries--;                                              // that was too much for this phone
+          tried = false; good = 0;
+          if (scale > 1.5) scale = Math.max(1.5, scale * .85); else if (beach.rays) beach.rays = false; else if (!lazy) lazy = true; else scale = Math.max(Math.min(1.1, scale), scale * .9);
+        } else if (slowOnes < 6) {                                         // often it was only busy loading photos. When it runs well again, everything comes back, step by step
+          tried = false;
+          if (++good > 2 && tries > 0 && (lazy || !beach.rays || scale < sharpest())) {
+            if (lazy) lazy = false; else if (!beach.rays) beach.rays = true; else scale = Math.min(sharpest(), scale * 1.2);
+            tried = true; good = 0;
+          }
+        } else good = 0;
         frames = slowOnes = 0;
       }
     }
@@ -1551,7 +1669,7 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
     document.body.classList.remove('th-lock');
     enter();
     if (beach && beach.words) { gl.deleteTexture(beach.words); beach.words = null; }
-    scale = Math.min(window.devicePixelRatio || 1, 1.5); if (beach) beach.rays = true;      // a slow moment in the film must not make the page blurry
+    scale = sharpest(); if (beach) beach.rays = true;      // a slow moment in the film must not make the page blurry
     frames = slowOnes = 0;
     if (finish) { finish(); finish = null; }
   }
@@ -1571,10 +1689,13 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
   // ============================================================
   //  THE SOUND OF THE SEA
   // ============================================================
-  // The film has sound: the waves and the wind chime. When it ends the sound fades away, and the round button at the top brings the waves back.
+  // The film has sound: the waves and one of five wind chimes. When it ends the sound fades away.
+  // The round button at the top brings the waves back, and then one chime rings quietly every 30 seconds.
   // Most browsers only allow sound after the visitor has touched the page. That's why the film begins with a dark screen: "Tap to start".
   // A browser that allows sound right away doesn't need the tap, there the film starts by itself
   const WAVES = 'beach-waves.mp3', LOOP = [.5, 40.5];    // from second .5 to 40.5 and back again: made so that you can't hear where it starts over
+  // The wind chimes, and how much louder each one has to be so that all of them sound equally loud. Capital letters count in file names!
+  const CHIMES = { 'chime5.wav': 1.17, 'chime7.wav': 1.05, 'Chime8.wav': 1.7, 'chime9.wav': 1.72, 'chime10.wav': .97 }, EVERY = 30;      // EVERY = seconds between two chimes
   const CREST = 37.9;                                    // the film starts here in the sound: then the big wave breaks just when the water covers the name
   const EAR = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.2l4.8 4V5.5l-4.8 4z" fill="currentColor"/><path class="on" d="M15.5 9.2c1.5 1.6 1.5 4 0 5.600M18 6.5c3 3.200 3 7.800 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
   const SAY = { en: { sea: 'Sound of the sea', tap: 'Tap to start', click: 'Press any key or click anywhere' }, th: { sea: 'เสียงทะเล', tap: 'แตะเพื่อเริ่ม', click: 'กดปุ่มใดก็ได้ หรือคลิกตรงไหนก็ได้' } };
@@ -1582,18 +1703,38 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
   function seaSound() {
     const b = document.createElement('button'), taps = ['click', 'touchend', 'keydown'], Sound = window.AudioContext || window.webkitAudioContext;
     let on = false, film = false, woken = false, rang = false, slow = false, gone = false, busy = false;      // on = the visitor wants the waves, film = the film is running
-    let ctx = null, volume = null, file = null, play = null, now = 0, rest = 0, tapped = null;
+    let files = {}, last = '', opening = '', timer = 0;
+    let ctx = null, volume = null, play = null, now = 0, rest = 0, tapped = null;
     const show = () => { b.setAttribute('aria-pressed', String(on)); b.title = say('sea'); b.setAttribute('aria-label', b.title); };
     function engine() {
       if (!ctx && Sound && !gone) try { ctx = new Sound(); volume = ctx.createGain(); volume.gain.value = 0; volume.connect(ctx.destination); } catch (_) { ctx = null; }
       return ctx;
     }
     const wake = () => { if (ctx) ctx.resume().catch(() => {}); };
-    function load() {
-      if (file) return file;
-      const mine = ctx, f = file = fetch(WAVES).then((r) => r.arrayBuffer()).then((data) => new Promise((ok, no) => mine.decodeAudioData(data, ok, no)));      // (old iPhones only know this older way)
-      f.catch(() => { if (file === f) file = null; });
+    function load(name) {                                                  // every sound is downloaded once, and only when it's needed
+      if (files[name]) return files[name];
+      const mine = ctx, all = files, f = all[name] = fetch(name).then((r) => r.arrayBuffer()).then((data) => new Promise((ok, no) => { const p = mine.decodeAudioData(data, ok, no); if (p) p.catch(no); }));      // (old iPhones only know this older way)
+      f.catch(() => { delete all[name]; });
       return f;
+    }
+    // One of the chimes, but never the same twice in a row
+    const pick = () => { const rest = Object.keys(CHIMES).filter((n) => n !== last); return last = rest[Math.floor(Math.random() * rest.length)]; };
+    // One chime rings. It comes in softly and goes out softly. at = the moment in the sound engine's own time
+    async function ring(name, loud, at) {
+      const mine = ctx;
+      try {
+        const bell = await load(name);
+        if (ctx !== mine || gone || !(on || film)) return;
+        const from = Math.max(ctx.currentTime, at), to = from + bell.duration, top = loud * CHIMES[name], sound = ctx.createBufferSource(), fade = ctx.createGain();
+        sound.buffer = bell; sound.connect(fade); fade.connect(volume);
+        fade.gain.setValueAtTime(0, from); fade.gain.linearRampToValueAtTime(top, from + .3); fade.gain.setValueAtTime(top, to - 1.3); fade.gain.linearRampToValueAtTime(0, to);
+        sound.start(from);
+      } catch (_) {}                                                       // this chime is missing: then it's quiet this time
+    }
+    // Only while the waves are on. Off = no timer, nothing runs
+    function chimes() {
+      clearInterval(timer);
+      if (on) timer = setInterval(() => { if (!document.hidden && ctx && ctx.state === 'running') ring(pick(), .45, 0); }, EVERY * 1000);
     }
     // Sound off means really off: after the fade the whole sound engine closes, so it costs no power and no memory. The button starts a new one
     function close() {
@@ -1601,32 +1742,25 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
       rest = setTimeout(() => {
         if (on || film || gone || !ctx) return;
         if (busy) return close();
-        ctx.close().catch(() => {}); ctx = volume = file = play = null; now = 0;
+        ctx.close().catch(() => {}); ctx = volume = play = null; files = {}; now = 0;
       }, 5000);
     }
     async function waves() {
       if (play || busy || !ctx) return;
       busy = true;
       try {
-        const sea = await load();
+        const sea = await load(WAVES);
         if (!gone && (on || film)) {
           const from = film ? CREST + Math.max(0, introTime) - lead : LOOP[0];
           play = ctx.createBufferSource(); play.buffer = sea; play.loop = true; [play.loopStart, play.loopEnd] = LOOP; play.connect(volume); play.start(0, from < LOOP[1] ? from : from - LOOP[1] + LOOP[0]);
         }
-      } catch (_) { on = false; show(); }                     // no sound is no problem: the photos matter
+      } catch (_) { on = false; show(); chimes(); }                     // no sound is no problem: the photos matter
       busy = false; level();
     }
-    // The wind chime of scene 2. No file needed: every tube is three soft tones that die away, the high ones first
+    // The chime of scene 2. It begins a moment before we see it
     function chime() {
       if (rang) return;
-      rang = true;
-      [[0, 1175], [.28, 1568], [.42, 988], [.90, 1319], [1.25, 1760], [1.55, 1175]].forEach(([later, tone]) => {
-        const at = ctx.currentTime + CUT[0] + .1 + later - Math.max(0, introTime) + lead;
-        if (at > ctx.currentTime) [[1, .085, 2.6], [2.76, .034, 1.3], [5.4, .012, .5]].forEach(([higher, loud, long]) => {
-          const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = tone * higher; o.connect(g); g.connect(volume);
-          g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(loud, at + .004); g.gain.exponentialRampToValueAtTime(.0001, at + long); o.start(at); o.stop(at + long);
-        });
-      });
+      rang = true; ring(opening || pick(), 1, ctx.currentTime + CUT[0] - .3 - Math.max(0, introTime) + lead);
     }
     // A tap or a key before or during the film allows the sound. The Skip button doesn't count, and neither do keys that only move around
     const first = (e) => {
@@ -1646,17 +1780,17 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
       now = want; volume.gain.setTargetAtTime(want, ctx.currentTime, want ? (film ? .25 : .8) : slow ? .8 : .15);
     }
     b.type = 'button'; b.className = 'th-sound'; b.innerHTML = EAR; b.hidden = !Sound; show();
-    b.addEventListener('click', () => { on = !on; slow = false; if (on && engine()) { wake(); waves(); } level(); show(); if (!on) close(); });
+    b.addEventListener('click', () => { on = !on; slow = false; if (on && engine()) { wake(); waves(); } level(); show(); chimes(); if (!on) close(); });
     document.addEventListener('visibilitychange', sleep); $('langSwitch').addEventListener('click', show);
     return {
       button: b, level,
       // a film is coming: get the sound now, so it's there in time
-      ready() { if (!engine()) return null; taps.forEach((t) => document.addEventListener(t, first, true)); return load().catch(() => {}); },
+      ready() { if (!engine()) return null; taps.forEach((t) => document.addEventListener(t, first, true)); load(opening = pick()).catch(() => {}); return load(WAVES).catch(() => {}); },
       // Do we need a tap? Then this gives a promise that is kept when the visitor taps
       ask: () => (!ctx || woken || ctx.state === 'running' ? null : new Promise((ok) => { tapped = ok; })),
       film() { tapped = null; film = true; if (ctx && (woken || ctx.state === 'running')) { waves(); chime(); } level(); },
       end() { tapped = null; deaf(); film = false; slow = true; level(); close(); },
-      stop() { gone = true; deaf(); clearTimeout(rest); document.removeEventListener('visibilitychange', sleep); if (ctx) ctx.close().catch(() => {}); b.remove(); },
+      stop() { gone = true; on = false; chimes(); deaf(); clearTimeout(rest); document.removeEventListener('visibilitychange', sleep); if (ctx) ctx.close().catch(() => {}); b.remove(); },
     };
   }
 
@@ -1678,7 +1812,7 @@ put('tow', chain(move(px1 + 12, -.28 + .05 * Math.sin(t * 1.4), pz1 - 4), turnZ(
           gl = canvas.getContext('webgl', { alpha: false, antialias: true, depth: true, powerPreference: 'high-performance' });
           if (!gl || gl.isContextLost()) throw new Error('no graphics chip');
           inputsOn = 0;
-          scale = Math.min(window.devicePixelRatio || 1, small ? 1.4 : 1.5);
+          scale = sharpest(); good = 0; tries = 3; tried = lazy = false;
           beach = new Beach(gl);
           clock = START + 9;
           const mine = beach; if (!waiting) canvas.style.visibility = 'hidden';
